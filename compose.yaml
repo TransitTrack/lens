@@ -26,7 +26,7 @@ services:
     restart: unless-stopped
     privileged: true
     volumes:
-      - /:/rootfs:ro
+#      - /:/rootfs:ro
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
