@@ -6,6 +6,9 @@ allowBuilds:
 overrides:
   "@nuxt/devtools": ^4.0.0
   "glob": ^14.0.0
+peerDependencyRules:
+  allowedVersions:
+    'vue-router>@pinia/colada': '2'
 minimumReleaseAgeExclude:
   - "@nuxt/ui@4.12.0"
   - "@vitest/expect@4.1.12"

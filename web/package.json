@@ -24,7 +24,7 @@
     "@nuxt/content": "^3.17.0",
     "@nuxt/ui": "^4.13.1",
     "@nuxtjs/i18n": "^10.8.0",
-    "@pinia/colada": "^1.4.9",
+    "@pinia/colada": "^2.0.0",
     "@pinia/colada-nuxt": "^1.2.1",
     "@pinia/colada-plugin-auto-refetch": "^0.2.7",
     "@pinia/nuxt": "^1.0.3",
@@ -41,9 +41,6 @@
     "unist-util-visit": "^5.2.0",
     "vue": "^3.5.47",
     "vue-router": "^5.6.1"
-  },
-  "overrides": {
-    "@nuxt/devtools": "^4.0.0"
   },
   "devDependencies": {
     "@hey-api/openapi-ts": "0.99.0",
