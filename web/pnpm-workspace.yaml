@@ -5,6 +5,7 @@ allowBuilds:
   vue-demi: true
 overrides:
   "@nuxt/devtools": ^4.0.0
+  "glob": ^14.0.0
 minimumReleaseAgeExclude:
   - "@nuxt/ui@4.12.0"
   - "@vitest/expect@4.1.12"
@@ -20,3 +21,35 @@ minimumReleaseAgeExclude:
   - mermaid@12.3.0
   - tailwindcss@4.3.5
   - playwright-core@1.65.0
+  - "@scalar/agent-chat@0.12.63"
+  - "@scalar/api-client@3.30.2"
+  - "@scalar/api-reference@1.86.2"
+  - "@scalar/asyncapi-to-markdown@0.2.19"
+  - "@scalar/asyncapi-upgrader@0.1.27"
+  - "@scalar/blocks@0.11.3"
+  - "@scalar/components@0.37.1"
+  - "@scalar/helpers@0.21.1"
+  - "@scalar/json-magic@0.24.1"
+  - "@scalar/localization@0.2.19"
+  - "@scalar/markdown@0.1.4"
+  - "@scalar/nuxt@0.6.101"
+  - "@scalar/oas-utils@0.20.32"
+  - "@scalar/openapi-to-markdown@1.7.17"
+  - "@scalar/openapi-upgrader@0.5.5"
+  - "@scalar/schemas@0.22.2"
+  - "@scalar/sidebar@0.13.7"
+  - "@scalar/snippetz@0.11.0"
+  - "@scalar/types@0.34.2"
+  - "@scalar/use-hooks@0.5.3"
+  - "@scalar/workspace-store@0.79.2"
+  - "@vue/compiler-core@3.5.47"
+  - "@vue/compiler-dom@3.5.47"
+  - "@vue/compiler-sfc@3.5.47"
+  - "@vue/compiler-ssr@3.5.47"
+  - "@vue/reactivity@3.5.47"
+  - "@vue/runtime-core@3.5.47"
+  - "@vue/runtime-dom@3.5.47"
+  - "@vue/server-renderer@3.5.47"
+  - "@vue/shared@3.5.47"
+  - vue@3.5.47
+  - prettier@3.10.2
