@@ -2,8 +2,10 @@ package eu.transittrack
 
 import kotlin.test.Test
 
+import assertk.assertFailure
 import assertk.assertThat
 import assertk.assertions.containsExactly
+import assertk.assertions.doesNotContain
 import assertk.assertions.hasSize
 import assertk.assertions.isEqualTo
 import assertk.assertions.isFalse
@@ -64,5 +66,56 @@ class FeedsPropertiesTest {
         assertThat(avl.headers["x-api-key"]).isEqualTo("secret")
         assertThat(avl.name).isNull()
         assertThat(p.feeds.map { it.code }).containsExactly("mbta")
+    }
+
+    @Test
+    fun `binds avl username and password into a basic auth header`() {
+        val p = bind(
+            mapOf(
+                "transittrack.feed.feeds[0].code" to "op1",
+                "transittrack.feed.feeds[0].name" to "Operator 1",
+                "transittrack.feed.feeds[0].url" to "https://example.test/gtfs.zip",
+                "transittrack.feed.feeds[0].avl.url" to "https://traccar.test/api/positions",
+                "transittrack.feed.feeds[0].avl.format" to "TRACCAR",
+                "transittrack.feed.feeds[0].avl.username" to "operator1",
+                "transittrack.feed.feeds[0].avl.password" to "s3cret",
+                "transittrack.feed.feeds[0].avl.headers.x-extra" to "1",
+            ),
+        )
+        val headers = p.feeds
+            .single()
+            .avl!!
+            .requestHeaders()
+        assertThat(headers["Authorization"]).isEqualTo("Basic b3BlcmF0b3IxOnMzY3JldA==")
+        assertThat(headers["x-extra"]).isEqualTo("1")
+    }
+
+    @Test
+    fun `avl without credentials keeps headers as configured`() {
+        val avl = FeedsProperties.AvlDef(url = "https://x.test", headers = mapOf("x-api-key" to "k"))
+        assertThat(avl.requestHeaders()).isEqualTo(mapOf("x-api-key" to "k"))
+    }
+
+    @Test
+    fun `avl username without password fails`() {
+        assertFailure { FeedsProperties.AvlDef(url = "https://x.test", username = "operator1") }
+    }
+
+    @Test
+    fun `avl credentials together with an authorization header fail`() {
+        assertFailure {
+            FeedsProperties.AvlDef(
+                url = "https://x.test",
+                username = "operator1",
+                password = "s3cret",
+                headers = mapOf("authorization" to "Bearer t"),
+            )
+        }
+    }
+
+    @Test
+    fun `avl toString does not leak the password`() {
+        val avl = FeedsProperties.AvlDef(url = "https://x.test", username = "operator1", password = "s3cret")
+        assertThat(avl.toString()).doesNotContain("s3cret")
     }
 }

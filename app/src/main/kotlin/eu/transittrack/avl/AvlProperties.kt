@@ -13,7 +13,17 @@ data class AvlProperties(
     @NestedConfigurationProperty val ingest: Ingest = Ingest(),
     @NestedConfigurationProperty val retention: Retention = Retention(),
     @NestedConfigurationProperty val match: Match = Match(),
+    @NestedConfigurationProperty val traccar: Traccar = Traccar(),
 ) {
+    data class Traccar(
+        /**
+         * How long a Traccar feed's `deviceId -> name` map (from `/api/devices`) is reused before
+         * it is reloaded. The device list changes rarely, so it is refreshed independently of — and
+         * much less often than — the `/api/positions` poll.
+         */
+        val deviceRefresh: Duration = Duration.ofMinutes(10),
+    )
+
     data class Ingest(
         /**
          * A decoded report older than this is dropped before dedup/insert rather than processed —

@@ -22,6 +22,7 @@ class AvlPropertiesTest {
         assertThat(p.match.maxDeviationM).isEqualTo(60.0)
         assertThat(p.match.scoreWeights.deviation).isEqualTo(0.4)
         assertThat(p.retention.reportDuration).isEqualTo(Duration.ofHours(336))
+        assertThat(p.traccar.deviceRefresh).isEqualTo(Duration.ofMinutes(10))
     }
 
     @Test

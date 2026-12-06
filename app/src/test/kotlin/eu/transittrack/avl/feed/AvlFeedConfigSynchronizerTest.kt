@@ -71,6 +71,25 @@ class AvlFeedConfigSynchronizerTest(
     }
 
     @Test
+    fun `stores basic auth from username and password in headers`() {
+        sync(
+            feeds = arrayOf(
+                feed(
+                    "a",
+                    "https://a.test/gtfs.zip",
+                    FeedsProperties.AvlDef(
+                        url = "https://a.test/api/positions",
+                        format = AvlFormat.TRACCAR,
+                        username = "operator1",
+                        password = "s3cret",
+                    ),
+                ),
+            ),
+        )
+        assertThat(repo.findByCode("a")!!.headers).isEqualTo(mapOf("Authorization" to "Basic b3BlcmF0b3IxOnMzY3JldA=="))
+    }
+
+    @Test
     fun `ignores feeds without an avl block`() {
         sync(feeds = arrayOf(feed("a", "https://a.test/gtfs.zip", avl = null)))
         assertThat(repo.findByCode("a")).isNull()

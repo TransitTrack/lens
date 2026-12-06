@@ -2,6 +2,7 @@ package eu.transittrack
 
 import java.time.Duration
 
+import okhttp3.Credentials
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.NestedConfigurationProperty
 
@@ -83,7 +84,36 @@ data class FeedsProperties(
         val enabled: Boolean = true,
         val headers: Map<String, String> = emptyMap(),
         val predictionAlgorithms: List<PredictionAlgorithm> = listOf(PredictionAlgorithm.SCHEDULE_ADHERENCE),
-    )
+        /**
+         * Optional HTTP Basic credentials for the feed (e.g. a Traccar user), sent as an
+         * `Authorization` header on every request for it. Set both or neither, and not together with
+         * an `Authorization` entry in [headers]. Prefer a `${...}` placeholder for the password.
+         */
+        val username: String? = null,
+        val password: String? = null,
+    ) {
+        init {
+            require((username == null) == (password == null)) {
+                "avl feed '$url': username and password must be set together"
+            }
+            require(username == null || headers.keys.none { it.equals("Authorization", ignoreCase = true) }) {
+                "avl feed '$url': set either username/password or an Authorization header, not both"
+            }
+        }
+
+        /** [headers], plus `Authorization: Basic …` when [username]/[password] are set. */
+        fun requestHeaders(): Map<String, String> =
+            if (username == null || password == null) {
+                headers
+            } else {
+                headers + ("Authorization" to Credentials.basic(username, password, Charsets.UTF_8))
+            }
+
+        override fun toString(): String =
+            "AvlDef(url=$url, name=$name, format=$format, pollIntervalSec=$pollIntervalSec, " +
+                "assignmentMode=$assignmentMode, enabled=$enabled, headers=${headers.keys}, " +
+                "predictionAlgorithms=$predictionAlgorithms, username=$username, password=${password?.let { "***" }})"
+    }
 }
 
 @ConfigurationProperties("transittrack.schedule")

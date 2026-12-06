@@ -39,13 +39,15 @@ transittrack:
         avl:                                # optional; omit for schedule-only feeds
           url: "https://cdn.mbta.com/VehiclePositions.pb"
           name: "MBTA VehiclePositions"      # default "<feed name> vehicle positions"
-          format: GTFS_RT                    # GTFS_RT | STPT | ... — default GTFS_RT
+          format: GTFS_RT                    # GTFS_RT | STPT | TRACCAR — default GTFS_RT
           poll-interval-sec: 15              # default 15
           assignment-mode: FULL_INFERENCE    # TRUST_DESCRIPTOR | DESCRIPTOR_THEN_INFER | FULL_INFERENCE
           enabled: true                      # default true
           prediction-algorithms: [ KALMAN, SCHEDULE_ADHERENCE ] # first is the designated read/UI default
           headers:                           # optional outbound request headers
             x-api-key: "…"
+          username: operator1                # optional HTTP Basic auth (e.g. Traccar); set with password,
+          password: ${OP_PASSWORD}           # not together with an Authorization header
 ```
 
 A feed can also be registered/edited at runtime through the GraphQL mutation
@@ -150,6 +152,7 @@ explicitly if you don't want any AVL beans created at all.
 | `match.silent-stale-cycles` | `3` | Poll-interval multiples of silence before flagging a vehicle `stale` |
 | `match.silent-unmatch-cycles` | `5` | Poll-interval multiples of silence before clearing the assignment |
 | `match.silent-unmatch-min-sec` | `60` | Floor applied to both silence thresholds above |
+| `traccar.device-refresh` | `10m` | How long a `TRACCAR` feed's device names (`/api/devices`) are reused before being reloaded; independent of the position poll |
 
 Per-feed AVL settings (`format`, `poll-interval-sec`, `assignment-mode`, …)
 are set in `transittrack.feed.feeds[].avl` — see §1.

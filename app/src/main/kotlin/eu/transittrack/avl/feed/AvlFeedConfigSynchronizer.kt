@@ -56,7 +56,7 @@ class AvlFeedConfigSynchronizer(
                             assignmentMode = avl.assignmentMode,
                             predictionAlgorithms = avl.predictionAlgorithms,
                             enabled = avl.enabled,
-                            headers = avl.headers.ifEmpty { null },
+                            headers = avl.requestHeaders().ifEmpty { null },
                             source = AvlFeedSourceKind.CONFIG,
                             createdAt = now,
                             updatedAt = now,
@@ -79,7 +79,7 @@ class AvlFeedConfigSynchronizer(
                     existing.assignmentMode = avl.assignmentMode
                     existing.predictionAlgorithms = avl.predictionAlgorithms
                     existing.enabled = avl.enabled
-                    existing.headers = avl.headers.ifEmpty { null }
+                    existing.headers = avl.requestHeaders().ifEmpty { null }
                     existing.updatedAt = now
                     repo.save(existing)
                 }

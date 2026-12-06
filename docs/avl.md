@@ -7,8 +7,9 @@ Spring GraphQL read API.
 
 Schema migrations: `app/src/main/resources/db/changelog/0002-avl.yaml`.
 
-GTFS-Realtime `VehiclePosition` is the first (and currently only) supported
-feed format. Out of scope — see [§8](#8-assumptions--deferred).
+Supported feed formats (`avl.format`): `GTFS_RT` (GTFS-Realtime `VehiclePosition`),
+`STPT` (the STPT Timișoara JSON feed) and `TRACCAR` (a Traccar server's REST API,
+see [§4.1](#41-traccar-feeds)). Out of scope — see [§8](#8-assumptions--deferred).
 
 ---
 
@@ -92,6 +93,8 @@ transittrack:
         heading: 0.2
         schedule: 0.2
         continuity: 0.2
+    traccar:
+      device-refresh: 10m               # TRACCAR feeds: reuse /api/devices names this long (§4.1)
 ```
 
 ---
@@ -130,7 +133,8 @@ Each tick calls `AvlIngestService.pollOnce(feed)`:
    timeouts and `max-size-bytes`; non-2xx or oversize throws `AvlFetchException` and is
    recorded in `last_poll_status`.
 2. **Decode** — the `AvlFeedDecoder` registered for `feed.format`
-   (`GtfsRealtimeVehiclePositionDecoder` for `GTFS_RT`) parses the payload into
+   (`GtfsRealtimeVehiclePositionDecoder` for `GTFS_RT`, `StptVehiclePositionDecoder`
+   for `STPT`, `TraccarVehiclePositionDecoder` for `TRACCAR`) parses the payload into
    normalized `AvlReport` values.
 3. **Dedup** — reports whose `(vehicleId, ts)` already equals the latest stored
    row for that vehicle are dropped.
@@ -140,6 +144,59 @@ Each tick calls `AvlIngestService.pollOnce(feed)`:
    `last_poll_report_count` are updated on the feed.
 
 No matching happens here.
+
+### 4.1 Traccar feeds
+
+For an operator whose GPS trackers report into [Traccar](https://www.traccar.org)
+and who has no GTFS-RT feed. `avl.url` is the Traccar positions endpoint, which
+returns the latest position of every device the credentials can see. Each feed
+authenticates with its own Traccar user (`username` / `password` under
+`transittrack.feed.feeds[].avl`):
+
+```yaml
+transittrack:
+  feed:
+    feeds:
+      - code: op1
+        # … GTFS feed settings …
+        avl:
+          format: TRACCAR
+          url: https://traccar.example.com/api/positions   # no trailing slash
+          assignment-mode: full_inference     # Traccar carries no trip/route descriptors
+          username: operator1
+          password: ${TRACCAR_OP1_PASSWORD}   # from the environment, not the file
+```
+
+`username` / `password` work for any `avl.format`: `AvlFeedConfigSynchronizer`
+stores them as an `Authorization: Basic …` header in `avl_feed.headers` (sent
+on every request for the feed — here both `/api/positions` and `/api/devices`).
+Set both or neither, and not together with an `Authorization` entry in
+`headers`; either mistake fails startup. A token works too, through `headers`
+(`Authorization: "Bearer <token>"`) instead of `username` / `password`.
+
+`TraccarVehiclePositionDecoder` maps each position:
+
+| Traccar | `AvlReport` |
+| --- | --- |
+| `deviceId` | `vehicleId` |
+| device `name` | `vehicleLabel` (`null` if unknown) |
+| `fixTime` | `ts` |
+| `latitude` / `longitude` | `lat` / `lon` |
+| `course` | `bearing` |
+| `speed` (knots) | `speedMps` |
+
+Positions with `valid = false` or `outdated = true` are dropped, as is a position
+whose `fixTime` doesn't parse (with a warning; offsets `+00:00`, `+0000` and `Z`
+are accepted). Traccar returns the last known position of *every* device, so
+positions older than `transittrack.avl.ingest.max-report-age-hours` (parked
+vehicles, offline trackers) are dropped quietly in the decoder rather than
+warned about and counted as stale on every poll.
+
+Device names come from `TraccarDeviceDirectory`, which loads `…/api/devices`
+(resolved next to `avl.url`, same headers) per feed and reuses the result for
+`transittrack.avl.traccar.device-refresh` (default `10m`) — the device list
+changes far less often than positions are polled. A failed load keeps the
+previous names (or none) until the next interval and never fails the poll.
 
 ---
 

@@ -4172,6 +4172,7 @@ components:
       enum:
       - GTFS_RT
       - STPT
+      - TRACCAR
     AvlAssignmentMode:
       type: string
       enum:

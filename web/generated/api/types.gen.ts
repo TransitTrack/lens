@@ -4,7 +4,7 @@ export type ClientOptions = {
     baseUrl: 'http://localhost:8080/api/v1' | (string & {});
 };
 
-export type AvlFormat = 'GTFS_RT' | 'STPT';
+export type AvlFormat = 'GTFS_RT' | 'STPT' | 'TRACCAR';
 
 export type AvlAssignmentMode = 'TRUST_DESCRIPTOR' | 'DESCRIPTOR_THEN_INFER' | 'FULL_INFERENCE';
 
