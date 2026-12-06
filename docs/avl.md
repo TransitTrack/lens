@@ -11,6 +11,8 @@ Supported feed formats (`avl.format`): `GTFS_RT` (GTFS-Realtime `VehiclePosition
 `STPT` (the STPT Timișoara JSON feed) and `TRACCAR` (a Traccar server's REST API,
 see [§4.1](#41-traccar-feeds)). Out of scope — see [§8](#8-assumptions--deferred).
 
+Matched vehicles and their predictions are published as GTFS-Realtime feeds — see [docs/gtfs-rt.md](gtfs-rt.md).
+
 ---
 
 ## 1. Overview
@@ -287,8 +289,7 @@ cleared.
   date of its timestamp in that zone.
 - Route + direction + start-time descriptor fallback (for feeds that give a
   partial descriptor without a `trip_id`) is deferred.
-- Deferred entirely: GTFS-RT `TripUpdate` and `Alert` ingestion, arrival /
-  departure predictions, emitting our own GTFS-RT, `avl_feed` GraphQL
+- Deferred entirely: GTFS-RT `TripUpdate` and `Alert` ingestion, `avl_feed` GraphQL
   mutations, push / streaming transports, multi-carriage occupancy, and
   travel-time learning.
 

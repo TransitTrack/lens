@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeFormatterBuilder
 import java.time.format.DateTimeParseException
 import java.util.concurrent.ConcurrentHashMap
+
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -23,6 +24,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
+
 import eu.transittrack.avl.AvlProperties
 import eu.transittrack.avl.feed.Payload
 import eu.transittrack.util.knotsToMps

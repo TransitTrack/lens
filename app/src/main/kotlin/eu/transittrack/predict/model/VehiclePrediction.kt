@@ -7,8 +7,12 @@ import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Sequence
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.javatime.date
 import org.jetbrains.exposed.v1.jdbc.deleteAll
@@ -155,6 +159,23 @@ class VehiclePredictionRepository {
                 (VehiclePredictionTable.feedCode eq feedCode) and (VehiclePredictionTable.tripPatternId eq tripPatternId) and
                     (VehiclePredictionTable.stopPathIndex eq stopPathIndex) and (VehiclePredictionTable.algorithm eq algorithm)
             }.map(VehiclePredictionTable::read)
+
+    /** Rows of [algorithm] with a predicted time and no actual yet, ordered by trip, vehicle, stop path index. */
+    fun openPredictions(
+        feedCode: String,
+        algorithm: PredictionAlgorithm,
+    ): List<VehiclePrediction> =
+        VehiclePredictionTable
+            .selectAll()
+            .where {
+                (VehiclePredictionTable.feedCode eq feedCode) and (VehiclePredictionTable.algorithm eq algorithm) and
+                    VehiclePredictionTable.actualArrivalTs.isNull() and VehiclePredictionTable.actualDepartureTs.isNull() and
+                    (VehiclePredictionTable.predictedArrivalTs.isNotNull() or VehiclePredictionTable.predictedDepartureTs.isNotNull())
+            }.orderBy(
+                VehiclePredictionTable.tripRowId to SortOrder.ASC,
+                VehiclePredictionTable.vehicleId to SortOrder.ASC,
+                VehiclePredictionTable.stopPathIndex to SortOrder.ASC,
+            ).map(VehiclePredictionTable::read)
 
     fun findAll(): List<VehiclePrediction> = VehiclePredictionTable.selectAll().map(VehiclePredictionTable::read)
 

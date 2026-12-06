@@ -157,6 +157,16 @@ explicitly if you don't want any AVL beans created at all.
 Per-feed AVL settings (`format`, `poll-interval-sec`, `assignment-mode`, …)
 are set in `transittrack.feed.feeds[].avl` — see §1.
 
+### GTFS-Realtime export — `transittrack.gtfs-rt`
+
+Full behavior: [docs/gtfs-rt.md](gtfs-rt.md). The `/gtfs-rt/*` endpoints exist
+only on the `API` role and only when `transittrack.avl.enabled` is also `true`.
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Master switch for the TripUpdates / VehiclePositions endpoints |
+| `cache-ttl` | `5s` | Per-pod Caffeine TTL of the serialized feed per (feed, kind); `?debug=true` bypasses it |
+
 ---
 
 ## 6. Prediction generation — `transittrack.predict`

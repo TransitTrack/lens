@@ -1,8 +1,6 @@
 package eu.transittrack.predict.read
 
 import java.time.Clock
-import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -62,7 +60,7 @@ class PredictionReadService(
         return rows.mapNotNull { r ->
             val stopId = stopPathsByIndex[r.stopPathIndex]?.stopId ?: return@mapNotNull null
             val sched = schedule[r.stopPathIndex]
-            val serviceDate = r.serviceDate ?: displayServiceDate(r.sourceReportTs ?: r.computedAt, zone, tripStartSec)
+            val serviceDate = r.serviceDate ?: inferDisplayServiceDate(r.sourceReportTs ?: r.computedAt, zone, tripStartSec)
             StopPrediction(
                 stopPathIndex = r.stopPathIndex,
                 stopId = stopId,
@@ -119,7 +117,7 @@ class PredictionReadService(
             val tripSchedule = scheduleRows[r.tripRowId].orEmpty()
             val sched = tripSchedule.firstOrNull { it.stopPathIndex == r.stopPathIndex }
             val tripStartSec = tripSchedule.firstOrNull { it.stopPathIndex == 0 }?.let { it.departureSec ?: it.arrivalSec }
-            val serviceDate = r.serviceDate ?: displayServiceDate(r.sourceReportTs ?: r.computedAt, zone, tripStartSec)
+            val serviceDate = r.serviceDate ?: inferDisplayServiceDate(r.sourceReportTs ?: r.computedAt, zone, tripStartSec)
             StopPrediction(
                 stopPathIndex = r.stopPathIndex,
                 stopId = stopId,
@@ -152,28 +150,15 @@ class PredictionReadService(
         if (byTrip.values.none { it.size > 1 }) return rows
         val currentTrip = HashMap<String, Long?>()
         return byTrip.values.map { candidates ->
-            candidates.singleOrNull()
-                ?: candidates.firstOrNull { r ->
-                    currentTrip.getOrPut(r.vehicleId) { vehicleStates.findByFeedCodeAndVehicleId(feedCode, r.vehicleId)?.tripRowId } ==
-                        r.tripRowId
-                }
-                ?: candidates.maxWith(compareBy({ it.sourceReportTs }, { it.vehicleId }))
+            pickTripPredictor(
+                candidates,
+                candidates.first().tripRowId,
+                { it.vehicleId },
+                { it.sourceReportTs },
+            ) { vehicleId ->
+                currentTrip.getOrPut(vehicleId) { vehicleStates.findByFeedCodeAndVehicleId(feedCode, vehicleId)?.tripRowId }
+            }
         }
-    }
-
-    /**
-     * Legacy-row fallback when the persisted service date is unavailable, with the same rule matching
-     * uses (`inferServiceDate`): a trip starting late in the evening, seen after midnight, still
-     * belongs to the previous service day.
-     */
-    private fun displayServiceDate(
-        computedAt: Instant,
-        zone: ZoneId,
-        tripStartSec: Int?,
-    ): LocalDate {
-        val local = computedAt.atZone(zone)
-        val secOfDay = local.toLocalTime().toSecondOfDay()
-        return if (tripStartSec != null && secOfDay + 14_400 < tripStartSec) local.toLocalDate().minusDays(1) else local.toLocalDate()
     }
 
     private fun tripPatterns(
