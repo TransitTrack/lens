@@ -1485,6 +1485,51 @@ export type StopPassage = {
 };
 
 /**
+ * Where matched AVL data exists within a date range.
+ */
+export type AvlReportCoverage = {
+    /**
+     * IANA time zone the days are expressed in.
+     */
+    timeZone: string;
+    /**
+     * Days with data in the requested range, ascending; days without data are omitted.
+     */
+    days: Array<CoverageDay>;
+    /**
+     * Routes with data in the requested range.
+     */
+    routes: Array<CoverageRoute>;
+    /**
+     * Trips of the requested route with data in the range; empty when no routeId was given.
+     */
+    trips: Array<CoverageTrip>;
+};
+
+export type CoverageDay = {
+    /**
+     * Agency-local calendar day, ISO-8601.
+     */
+    date: string;
+    matchCount: number;
+    /**
+     * Distinct trips seen that day.
+     */
+    tripCount: number;
+};
+
+export type CoverageRoute = {
+    routeId: string;
+    matchCount: number;
+    tripCount: number;
+};
+
+export type CoverageTrip = {
+    tripId: string;
+    matchCount: number;
+};
+
+/**
  * Aggregate schedule adherence for one route over a date range, from non-null StopPassage.adherenceSec samples.
  */
 export type RouteAdherenceSummary = {
@@ -1502,11 +1547,33 @@ export type RouteAdherenceSummary = {
 };
 
 /**
+ * Aggregate schedule adherence for one block over a date range, from non-null StopPassage.adherenceSec samples.
+ */
+export type BlockAdherenceSummary = {
+    blockId: string;
+    /**
+     * Routes the block's trips served in the range, sorted.
+     */
+    routeIds: Array<string>;
+    /**
+     * Distinct trip executions (tripId + serviceDate) with at least one sample.
+     */
+    tripCount: number;
+    sampleCount: number;
+    meanAdherenceSec: number;
+    /**
+     * Percentage of samples within the on-time window, from 0 to 100.
+     */
+    onTimePct: number;
+};
+
+/**
  * Aggregate schedule adherence for one trip execution (tripId + serviceDate) over a date range.
  */
 export type TripAdherenceSummary = {
     tripId: string;
     routeId: string;
+    blockId?: string | null;
     serviceDate: string;
     sampleCount: number;
     meanAdherenceSec: number;
@@ -3953,6 +4020,48 @@ export type TripResponses = {
 
 export type TripResponse = TripResponses[keyof TripResponses];
 
+export type TripStopsData = {
+    body?: never;
+    path: {
+        feedCode: string;
+        tripId: string;
+    };
+    query?: {
+        revisionId?: string;
+    };
+    url: '/feeds/{feedCode}/trips/{tripId}/stops';
+};
+
+export type TripStopsErrors = {
+    /**
+     * Invalid parameters or request body.
+     */
+    400: Problem;
+    /**
+     * Resource not found.
+     */
+    404: Problem;
+    /**
+     * Conflict, including stale draft version or edit lock.
+     */
+    409: Problem;
+    /**
+     * Unexpected server error.
+     */
+    500: Problem;
+};
+
+export type TripStopsError = TripStopsErrors[keyof TripStopsErrors];
+
+export type TripStopsResponses = {
+    /**
+     * Successful response.
+     */
+    200: Array<Stop>;
+};
+
+export type TripStopsResponse = TripStopsResponses[keyof TripStopsResponses];
+
 export type StopTimesData = {
     body?: never;
     path: {
@@ -4830,6 +4939,55 @@ export type RouteAdherenceResponses = {
 
 export type RouteAdherenceResponse = RouteAdherenceResponses[keyof RouteAdherenceResponses];
 
+export type AvlReportCoverageData = {
+    body?: never;
+    path: {
+        /**
+         * Feed code; a feed's real-time (AVL) side shares its code.
+         */
+        feedCode: string;
+    };
+    query: {
+        startDate: string;
+        endDate: string;
+        /**
+         * When given, trips lists the trips of this route that have data in the range.
+         */
+        routeId?: string;
+    };
+    url: '/feeds/{feedCode}/avl/reports/coverage';
+};
+
+export type AvlReportCoverageErrors = {
+    /**
+     * Invalid parameters or request body.
+     */
+    400: Problem;
+    /**
+     * Resource not found.
+     */
+    404: Problem;
+    /**
+     * Conflict, including stale draft version or edit lock.
+     */
+    409: Problem;
+    /**
+     * Unexpected server error.
+     */
+    500: Problem;
+};
+
+export type AvlReportCoverageError = AvlReportCoverageErrors[keyof AvlReportCoverageErrors];
+
+export type AvlReportCoverageResponses = {
+    /**
+     * Successful response.
+     */
+    200: AvlReportCoverage;
+};
+
+export type AvlReportCoverageResponse = AvlReportCoverageResponses[keyof AvlReportCoverageResponses];
+
 export type AllRoutesAdherenceData = {
     body?: never;
     path: {
@@ -4925,6 +5083,54 @@ export type TripAdherenceResponses = {
 
 export type TripAdherenceResponse = TripAdherenceResponses[keyof TripAdherenceResponses];
 
+export type AllBlocksAdherenceData = {
+    body?: never;
+    path: {
+        /**
+         * Feed code; a feed's real-time (AVL) side shares its code.
+         */
+        feedCode: string;
+    };
+    query: {
+        routeId?: string;
+        startDate: string;
+        endDate: string;
+        offset?: number;
+        limit?: number;
+    };
+    url: '/feeds/{feedCode}/avl/reports/block-adherence';
+};
+
+export type AllBlocksAdherenceErrors = {
+    /**
+     * Invalid parameters or request body.
+     */
+    400: Problem;
+    /**
+     * Resource not found.
+     */
+    404: Problem;
+    /**
+     * Conflict, including stale draft version or edit lock.
+     */
+    409: Problem;
+    /**
+     * Unexpected server error.
+     */
+    500: Problem;
+};
+
+export type AllBlocksAdherenceError = AllBlocksAdherenceErrors[keyof AllBlocksAdherenceErrors];
+
+export type AllBlocksAdherenceResponses = {
+    /**
+     * Successful response.
+     */
+    200: Array<BlockAdherenceSummary>;
+};
+
+export type AllBlocksAdherenceResponse = AllBlocksAdherenceResponses[keyof AllBlocksAdherenceResponses];
+
 export type AllTripsAdherenceData = {
     body?: never;
     path: {
@@ -4935,6 +5141,10 @@ export type AllTripsAdherenceData = {
     };
     query: {
         routeId?: string;
+        /**
+         * Only trip executions of this block_id.
+         */
+        blockId?: string;
         startDate: string;
         endDate: string;
         offset?: number;

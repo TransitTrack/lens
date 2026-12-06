@@ -60,7 +60,9 @@
     "preparingFeed": "Przygotowywanie: {name}",
     "feedFallback": "źródło danych",
     "preparingDataset": "Przygotowywanie pierwszego zestawu danych. Przeglądanie zostanie odblokowane, gdy będzie gotowy.",
-    "loadingFeedStatus": "Ładowanie stanu źródła danych…"
+    "loadingFeedStatus": "Ładowanie stanu źródła danych…",
+    "blockAdherenceSummary": "Podsumowanie punktualności blokowej",
+    "adherenceByBlock": "Punktualność wg bloku"
   },
   "userMenu": {
     "language": "Język",
@@ -785,8 +787,6 @@
     },
     "filters": {
       "title": "Filtry raportu",
-      "startDate": "Data początkowa",
-      "endDate": "Data końcowa",
       "endBeforeStart": "Data końcowa nie może być wcześniejsza niż data początkowa.",
       "startTime": "Godzina początkowa",
       "endTime": "Godzina końcowa",
@@ -801,7 +801,11 @@
       "selectRoute": "Wybierz linię",
       "selectStop": "Wybierz przystanek",
       "selectTrip": "Wybierz kurs",
-      "selectVehicle": "Wybierz pojazd"
+      "selectVehicle": "Wybierz pojazd",
+      "dateRange": "Zakres dat",
+      "pickDates": "Wybierz daty",
+      "block": "Blok",
+      "selectBlock": "Wybierz blok"
     },
     "error": {
       "routes": "Nie udało się załadować linii",
@@ -947,6 +951,43 @@
       "confidenceSmall": "Mały",
       "confidenceMedium": "Średni",
       "confidenceLarge": "Duży"
+    },
+    "coverage": {
+      "title": "Dostępne dane · ostatnie {n} dni",
+      "noneInWindow": "Brak danych AVL w tym okresie",
+      "latest": "Ostatnie dane: {date}",
+      "dayTitle": "{date}: {n} pozycji, {trips} kursów",
+      "dayNone": "{date}: brak danych",
+      "checking": "Sprawdzanie dostępnych danych…",
+      "rangeNone": "Brak danych AVL między {start} a {end}.",
+      "rangePartial": "{n} z {total} dni w zakresie ma dane.",
+      "rangeFull": "Dane dostępne dla tego dnia. | Dane we wszystkich {total} dniach. | Dane we wszystkich {total} dniach.",
+      "hint": "Kliknij dzień, aby go wybrać, Shift+klik rozszerza zakres.",
+      "summary": "{routes} linii · do {trips} kursów/dzień z danymi",
+      "jump": "Przejdź do {date}",
+      "noData": "brak danych w zakresie",
+      "routeData": "{trips} kursów · {n} pozycji",
+      "tripData": "{n} pozycja | {n} pozycje | {n} pozycji",
+      "noRoute": "Wybrana linia nie ma danych w tym zakresie.",
+      "noTrip": "Wybrany kurs nie ma danych w tym zakresie."
+    },
+    "blocks": {
+      "title": "Podsumowanie punktualności wszystkich bloków",
+      "description": "Średnia punktualność i odsetek kursów na czas dla bloku w zakresie dat",
+      "search": "Szukaj bloku lub linii",
+      "noMatch": "Żaden blok nie pasuje do filtrów.",
+      "showMore": "Pokaż więcej (jeszcze {n})",
+      "routes": "Linie",
+      "itemData": "{trips} kursów · {pct}% na czas"
+    },
+    "block": {
+      "title": "Punktualność bloku",
+      "description": "Wszystkie kursy bloku w zakresie dat wraz z punktualnością",
+      "loadingBlocks": "Wczytywanie bloków…",
+      "noneInRange": "Brak bloków z danymi w tym zakresie",
+      "missing": "Blok {id} nie ma danych w tym zakresie.",
+      "empty": "Brak danych o punktualności tego bloku w tym zakresie.",
+      "all": "Wszystkie bloki"
     }
   },
   "drafts": {

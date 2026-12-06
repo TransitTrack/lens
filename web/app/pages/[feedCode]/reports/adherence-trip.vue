@@ -7,6 +7,9 @@ import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
 import { useFeeds } from '~/composables/useFeeds'
+import { useReportCoverage } from '~/composables/api/useReportCoverage'
+import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
+import DateRangeInput from '~/components/reports/DateRangeInput.vue'
 import AdherenceProfile from '~/components/charts/AdherenceProfile.vue'
 import { adherenceBadge, formatAdherence, signedAdherence } from '~/utils/adherence'
 import { DEFAULT_THRESHOLDS, classifyAdherence } from '~/utils/routeAdherenceReport'
@@ -47,6 +50,13 @@ const filters = reactive<ReportFilters>({
   endDate: queryString('endDate') ?? today(),
 })
 const submitted = ref<ReportFilters | null>(null)
+
+// What data exists, so the filters can say so before a report is run.
+const { stripProps, blocked, selectLatestIfEmpty, annotateRoutes, annotateTrips } = useReportCoverage({ feedCode: selectedAvlFeedCode, startDate: toRef(filters, 'startDate'), endDate: toRef(filters, 'endDate'), routeId: toRef(filters, 'routeId'), tripId: toRef(filters, 'tripId') })
+selectLatestIfEmpty((date) => {
+  filters.startDate = date
+  filters.endDate = date
+})
 
 // The filters panel starts open and collapses once a report has run, so the
 // results get the room back; re-opening is still one click away via the
@@ -121,7 +131,8 @@ const canRun = computed(
   () =>
     !!selectedAvlFeedCode.value &&
     !!filters.tripId &&
-    isValidAdherenceRange(filters.startDate, filters.endDate),
+    isValidAdherenceRange(filters.startDate, filters.endDate)
+    && !blocked.value,
 )
 
 function runReport() {
@@ -155,6 +166,8 @@ const {
 }))
 
 type ReportRow = StopPassage
+
+const tripBlockId = computed(() => (adherence.value ?? []).find((p) => p.blockId)?.blockId ?? null)
 
 const rows = computed<ReportRow[]>(() =>
   [...(adherence.value ?? [])].sort((a, b) => {
@@ -270,14 +283,14 @@ const onTimeTone = computed(() =>
 
             <div
               v-else
-              class="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_minmax(14rem,1fr)_auto_auto] md:items-end"
+              class="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_minmax(14rem,1fr)_auto] md:items-end"
             >
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.route') }}
                 <USelectMenu
                   v-model="filters.routeId"
                   data-testid="report-route"
-                  :items="routeItems"
+                  :items="annotateRoutes(routeItems)"
                   value-key="value"
                   searchable
                   :placeholder="$t('reports.filters.selectRoute')"
@@ -302,7 +315,7 @@ const onTimeTone = computed(() =>
                 <USelectMenu
                   v-model="filters.tripId"
                   data-testid="report-trip"
-                  :items="tripItems"
+                  :items="annotateTrips(tripItems)"
                   value-key="value"
                   searchable
                   :disabled="!filters.routeId"
@@ -312,14 +325,21 @@ const onTimeTone = computed(() =>
                 />
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.startDate') }}
-                <UInput v-model="filters.startDate" type="date" data-testid="report-start-date" />
-              </label>
-              <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.endDate') }}
-                <UInput v-model="filters.endDate" type="date" data-testid="report-end-date" />
+                {{ $t('reports.filters.dateRange') }}
+                <DateRangeInput
+                  v-model:start="filters.startDate"
+                  v-model:end="filters.endDate"
+                  data-testid="report-date-range"
+                />
               </label>
             </div>
+
+            <ReportCoverageStrip
+              v-bind="stripProps"
+              v-model:start="filters.startDate"
+              v-model:end="filters.endDate"
+              class="mt-4"
+            />
 
             <div class="mt-4 flex items-center justify-between gap-3">
               <p
@@ -373,6 +393,9 @@ const onTimeTone = computed(() =>
             >{{ submittedRoute.routeShortName ?? submittedRoute.routeId }}</UBadge>
             <h2 class="text-lg font-semibold leading-tight">{{ submitted?.tripId }}</h2>
             <span v-if="submittedRoute?.routeLongName" class="text-sm text-muted">{{ submittedRoute.routeLongName }}</span>
+            <UBadge v-if="tripBlockId" color="neutral" variant="subtle" icon="i-lucide-layers" data-testid="trip-block">
+              {{ $t('reports.route.block') }} {{ tripBlockId }}
+            </UBadge>
             <span class="ml-auto text-sm text-muted">
               {{ dateLabel }} · {{ $t('reports.route.thresholdsNote', { early: TH.earlySec / 60, late: TH.lateSec / 60 }) }}
             </span>
@@ -422,7 +445,7 @@ const onTimeTone = computed(() =>
               />
             </div>
 
-            <table class="w-full text-sm">
+            <table class="report-table w-full text-sm">
               <thead>
                 <tr class="border-b border-default text-left text-muted">
                   <th class="w-8 py-1.5">#</th>

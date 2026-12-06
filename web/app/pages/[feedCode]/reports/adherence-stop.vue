@@ -9,6 +9,9 @@ import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
 import { useFeeds } from '~/composables/useFeeds'
+import { useReportCoverage } from '~/composables/api/useReportCoverage'
+import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
+import DateRangeInput from '~/components/reports/DateRangeInput.vue'
 import { adherenceBadge } from '~/utils/adherence'
 import { isValidAdherenceRange } from '~/utils/adherenceReport'
 import { formatHm } from '~/utils/tripFilters'
@@ -36,6 +39,13 @@ const filters = reactive<ReportFilters>({
   endDate: today(),
 })
 const submitted = ref<ReportFilters | null>(null)
+
+// What data exists, so the filters can say so before a report is run.
+const { stripProps, blocked, selectLatestIfEmpty } = useReportCoverage({ feedCode: selectedAvlFeedCode, startDate: toRef(filters, 'startDate'), endDate: toRef(filters, 'endDate') })
+selectLatestIfEmpty((date) => {
+  filters.startDate = date
+  filters.endDate = date
+})
 
 // The filters panel starts open and collapses once a report has run, so the
 // results get the room back; re-opening is still one click away via the
@@ -70,7 +80,8 @@ const canRun = computed(
   () =>
     !!selectedAvlFeedCode.value &&
     !!filters.stopId &&
-    isValidAdherenceRange(filters.startDate, filters.endDate),
+    isValidAdherenceRange(filters.startDate, filters.endDate)
+    && !blocked.value,
 )
 
 function runReport() {
@@ -166,7 +177,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
               :description="stopsError.message"
             />
 
-            <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto_auto] md:items-end">
+            <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto] md:items-end">
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.stop') }}
                 <USelectMenu
@@ -180,14 +191,21 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
                 />
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.startDate') }}
-                <UInput v-model="filters.startDate" type="date" data-testid="report-start-date" />
-              </label>
-              <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.endDate') }}
-                <UInput v-model="filters.endDate" type="date" data-testid="report-end-date" />
+                {{ $t('reports.filters.dateRange') }}
+                <DateRangeInput
+                  v-model:start="filters.startDate"
+                  v-model:end="filters.endDate"
+                  data-testid="report-date-range"
+                />
               </label>
             </div>
+
+            <ReportCoverageStrip
+              v-bind="stripProps"
+              v-model:start="filters.startDate"
+              v-model:end="filters.endDate"
+              class="mt-4"
+            />
 
             <div class="mt-4 flex items-center justify-between gap-3">
               <p
@@ -230,7 +248,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
         <p v-else-if="!rows.length" class="p-4 text-sm text-muted">
           {{ $t('reports.stop.empty') }}
         </p>
-        <UTable v-else :data="rows" :columns="columns" />
+        <UTable v-else :data="rows" :columns="columns" :ui="{ td: 'py-4', th: 'py-3.5' }" />
       </section>
     </div>
   </AppPage>

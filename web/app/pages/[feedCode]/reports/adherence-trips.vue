@@ -7,6 +7,9 @@ import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
 import { useFeeds } from '~/composables/useFeeds'
+import { useReportCoverage } from '~/composables/api/useReportCoverage'
+import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
+import DateRangeInput from '~/components/reports/DateRangeInput.vue'
 import { formatAdherence } from '~/utils/adherence'
 import { isValidAdherenceRange } from '~/utils/adherenceReport'
 
@@ -27,12 +30,25 @@ function today(): string {
 const { t } = useI18n()
 const { selectedFeedCode, selectedAvlFeedCode, feedPath } = useFeeds()
 
+const route = useRoute()
+function queryString(key: string): string | null {
+  const v = route.query[key]
+  return typeof v === 'string' ? v : null
+}
+
 const filters = reactive<ReportFilters>({
   routeId: null,
-  startDate: today(),
-  endDate: today(),
+  startDate: queryString('startDate') ?? today(),
+  endDate: queryString('endDate') ?? today(),
 })
 const submitted = ref<ReportFilters | null>(null)
+
+// What data exists, so the filters can say so before a report is run.
+const { stripProps, blocked, selectLatestIfEmpty, annotateRoutes } = useReportCoverage({ feedCode: selectedAvlFeedCode, startDate: toRef(filters, 'startDate'), endDate: toRef(filters, 'endDate'), routeId: toRef(filters, 'routeId') })
+selectLatestIfEmpty((date) => {
+  filters.startDate = date
+  filters.endDate = date
+})
 
 // The filters panel starts open and collapses once a report has run, so the
 // results get the room back; re-opening is still one click away via the
@@ -66,7 +82,8 @@ const routeItems = computed(() =>
 )
 
 const canRun = computed(
-  () => !!selectedAvlFeedCode.value && isValidAdherenceRange(filters.startDate, filters.endDate),
+  () => !!selectedAvlFeedCode.value && isValidAdherenceRange(filters.startDate, filters.endDate)
+    && !blocked.value,
 )
 
 function runReport() {
@@ -235,13 +252,13 @@ const toneChips = computed(() => [
               :description="routesError.message"
             />
 
-            <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto_auto] md:items-end">
+            <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto] md:items-end">
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('reports.filters.routeOptional') }}
                 <USelectMenu
                   v-model="filters.routeId"
                   data-testid="report-route"
-                  :items="routeItems"
+                  :items="annotateRoutes(routeItems)"
                   value-key="value"
                   searchable
                   clear
@@ -250,14 +267,21 @@ const toneChips = computed(() => [
                 />
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.startDate') }}
-                <UInput v-model="filters.startDate" type="date" data-testid="report-start-date" />
-              </label>
-              <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.endDate') }}
-                <UInput v-model="filters.endDate" type="date" data-testid="report-end-date" />
+                {{ $t('reports.filters.dateRange') }}
+                <DateRangeInput
+                  v-model:start="filters.startDate"
+                  v-model:end="filters.endDate"
+                  data-testid="report-date-range"
+                />
               </label>
             </div>
+
+            <ReportCoverageStrip
+              v-bind="stripProps"
+              v-model:start="filters.startDate"
+              v-model:end="filters.endDate"
+              class="mt-4"
+            />
 
             <div class="mt-4 flex items-center justify-between gap-3">
               <p
@@ -350,7 +374,7 @@ const toneChips = computed(() => [
 
           <p v-if="!filtered.length" class="text-sm text-muted">{{ $t('reports.trips.noMatch') }}</p>
           <template v-else>
-            <table class="w-full text-sm">
+            <table class="report-table w-full text-sm">
               <thead>
                 <tr class="border-b border-default text-left text-muted">
                   <th
@@ -389,7 +413,7 @@ const toneChips = computed(() => [
                       <div class="h-2 flex-1 overflow-hidden rounded-full bg-elevated">
                         <div
                           class="h-full rounded-full"
-                          :class="{ 'bg-success': tone(r.onTimePct) === 'success', 'bg-warning': tone(r.onTimePct) === 'warning', 'bg-error': tone(r.onTimePct) === 'error' }"
+                          :class="{ 'adh-bar-success': tone(r.onTimePct) === 'success', 'adh-bar-warning': tone(r.onTimePct) === 'warning', 'adh-bar-error': tone(r.onTimePct) === 'error' }"
                           :style="{ width: `${Math.max(2, r.onTimePct)}%` }"
                         />
                       </div>

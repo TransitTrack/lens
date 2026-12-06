@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@indoorequal/vue-maplibre-gl": "^9.0.1",
+    "@internationalized/date": "3.12.4",
     "@nuxt/content": "^3.17.0",
     "@nuxt/ui": "^4.13.1",
     "@nuxtjs/i18n": "^10.8.0",

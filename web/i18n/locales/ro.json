@@ -60,7 +60,9 @@
     "preparingFeed": "Se pregătește {name}",
     "feedFallback": "flux",
     "preparingDataset": "Se pregătește primul set de date. Navigarea se va debloca când este gata.",
-    "loadingFeedStatus": "Se încarcă starea fluxului…"
+    "loadingFeedStatus": "Se încarcă starea fluxului…",
+    "blockAdherenceSummary": "Sumar aderență pe blocuri",
+    "adherenceByBlock": "Aderență pe bloc"
   },
   "userMenu": {
     "language": "Limbă",
@@ -785,8 +787,6 @@
     },
     "filters": {
       "title": "Filtre de raport",
-      "startDate": "Data de început",
-      "endDate": "Data de sfârșit",
       "endBeforeStart": "Data de sfârșit trebuie să fie aceeași cu data de început sau ulterioară ei.",
       "startTime": "Ora de început",
       "endTime": "Ora de sfârșit",
@@ -801,7 +801,11 @@
       "selectRoute": "Selectează linia",
       "selectStop": "Selectează stația",
       "selectTrip": "Selectează cursa",
-      "selectVehicle": "Selectează vehiculul"
+      "selectVehicle": "Selectează vehiculul",
+      "dateRange": "Interval de date",
+      "pickDates": "Alege datele",
+      "block": "Bloc",
+      "selectBlock": "Alege un bloc"
     },
     "error": {
       "routes": "Liniile nu au putut fi încărcate",
@@ -947,6 +951,43 @@
       "confidenceSmall": "Mică",
       "confidenceMedium": "Medie",
       "confidenceLarge": "Mare"
+    },
+    "coverage": {
+      "title": "Date disponibile · ultimele {n} zile",
+      "noneInWindow": "Nicio dată AVL în această perioadă",
+      "latest": "Ultimele date: {date}",
+      "dayTitle": "{date}: {n} poziții, {trips} trip-uri",
+      "dayNone": "{date}: fără date",
+      "checking": "Se verifică datele disponibile…",
+      "rangeNone": "Nicio dată AVL între {start} și {end}.",
+      "rangePartial": "{n} din {total} zile din interval au date.",
+      "rangeFull": "Date disponibile pentru această zi. | Date în toate cele {total} zile. | Date în toate cele {total} de zile.",
+      "hint": "Click pe o zi o selectează, Shift+click extinde intervalul.",
+      "summary": "{routes} rute · până la {trips} trip-uri/zi cu date",
+      "jump": "Mergi la {date}",
+      "noData": "fără date în interval",
+      "routeData": "{trips} trip-uri · {n} poziții",
+      "tripData": "{n} poziție | {n} poziții | {n} de poziții",
+      "noRoute": "Ruta aleasă nu are date în intervalul selectat.",
+      "noTrip": "Trip-ul ales nu are date în intervalul selectat."
+    },
+    "blocks": {
+      "title": "Sumar aderență la orar pentru toate blocurile",
+      "description": "Aderența medie și procentul la timp pe bloc, într-un interval de date",
+      "search": "Caută bloc sau rută",
+      "noMatch": "Niciun bloc nu corespunde filtrelor.",
+      "showMore": "Arată mai multe (încă {n})",
+      "routes": "Rute",
+      "itemData": "{trips} curse · {pct}% la timp"
+    },
+    "block": {
+      "title": "Aderența la orar pentru un bloc",
+      "description": "Toate cursele făcute de un bloc într-un interval, cu aderența lor",
+      "loadingBlocks": "Se încarcă blocurile…",
+      "noneInRange": "Niciun bloc cu date în acest interval",
+      "missing": "Blocul {id} nu are date în acest interval.",
+      "empty": "Nu există date de aderență pentru acest bloc în acest interval.",
+      "all": "Toate blocurile"
     }
   },
   "drafts": {

@@ -53,9 +53,9 @@ const toModel = computed({
       />
     </div>
     <div class="flex items-center gap-1 text-xs text-dimmed">
-      <UInput v-model="fromModel" type="time" size="xs" :aria-label="$t('filters.fromTime')" />
+      <UInput v-model="fromModel" type="time" :aria-label="$t('filters.fromTime')" />
       <span>–</span>
-      <UInput v-model="toModel" type="time" size="xs" :aria-label="$t('filters.toTime')" />
+      <UInput v-model="toModel" type="time" :aria-label="$t('filters.toTime')" />
     </div>
   </div>
 </template>

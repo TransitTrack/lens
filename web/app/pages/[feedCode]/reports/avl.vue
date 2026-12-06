@@ -10,6 +10,7 @@ import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
 import { useFeeds } from '~/composables/useFeeds'
+import DateInput from '~/components/reports/DateInput.vue'
 import { useUnits } from '~/composables/useUnits'
 import {
   assignmentLabel,
@@ -251,7 +252,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.date') }}
-                <UInput v-model="filters.date" type="date" data-testid="report-date" />
+                <DateInput v-model="filters.date" data-testid="report-date" />
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('reports.filters.startTime') }}
@@ -304,7 +305,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
           {{ $t('reports.avl.empty') }}
         </p>
         <template v-else>
-          <UTable :data="rows" :columns="columns" />
+          <UTable :data="rows" :columns="columns" :ui="{ td: 'py-4', th: 'py-3.5' }" />
           <div
             class="flex items-center justify-between gap-3 border-t border-default px-4 py-3 text-sm text-muted"
           >

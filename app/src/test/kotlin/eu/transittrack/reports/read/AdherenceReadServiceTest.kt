@@ -261,4 +261,32 @@ class AdherenceReadServiceTest(
 
         assertThat(summaries).isEmpty()
     }
+
+    @Test
+    fun `allTripsAdherence carries the trip's block id and can be filtered by block`() {
+        val all = service.allTripsAdherence("g", null, startDate, endDate)
+        assertThat(all.map { it.blockId }.distinct()).containsExactly("BLK")
+
+        assertThat(service.allTripsAdherence("g", null, startDate, endDate, blockId = "BLK").map { it.tripId })
+            .containsExactly("E1", "E2")
+        assertThat(service.allTripsAdherence("g", null, startDate, endDate, blockId = "OTHER")).isEmpty()
+    }
+
+    @Test
+    fun `allBlocksAdherence aggregates every sample of a block's trips`() {
+        val block = service.allBlocksAdherence("g", null, startDate, endDate).single()
+
+        assertThat(block.blockId).isEqualTo("BLK")
+        assertThat(block.routeIds).containsExactly("RA")
+        assertThat(block.tripCount).isEqualTo(2)
+        assertThat(block.sampleCount).isEqualTo(3)
+        assertThat(block.meanAdherenceSec).isEqualTo(40.0) // (30 - 30 + 120) / 3
+        assertThat(block.onTimePct).isEqualTo(100.0 * 2 / 3)
+    }
+
+    @Test
+    fun `allBlocksAdherence scoped to a route keeps only blocks that served it`() {
+        assertThat(service.allBlocksAdherence("g", "RA", startDate, endDate).map { it.blockId }).containsExactly("BLK")
+        assertThat(service.allBlocksAdherence("g", "RB", startDate, endDate)).isEmpty()
+    }
 }

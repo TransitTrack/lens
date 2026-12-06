@@ -76,4 +76,15 @@ data class TripAdherenceSummary(
     val sampleCount: Int,
     val meanAdherenceSec: Double,
     val onTimePct: Double,
+    val blockId: String? = null,
+)
+
+/** Block-level schedule adherence aggregate over a date range, computed like [TripAdherenceSummary]. */
+data class BlockAdherenceSummary(
+    val blockId: String,
+    val routeIds: List<String>,
+    val tripCount: Int,
+    val sampleCount: Int,
+    val meanAdherenceSec: Double,
+    val onTimePct: Double,
 )

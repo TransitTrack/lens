@@ -6,6 +6,9 @@ import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
 import { useFeeds } from '~/composables/useFeeds'
+import { useReportCoverage } from '~/composables/api/useReportCoverage'
+import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
+import DateRangeInput from '~/components/reports/DateRangeInput.vue'
 import AdherenceStackedChart from '~/components/charts/AdherenceStackedChart.vue'
 import { isValidAdherenceRange } from '~/utils/adherenceReport'
 import { formatHm, parseHm } from '~/utils/tripFilters'
@@ -78,6 +81,13 @@ function toggleStop(key: string) {
 const selectedBlock = ref<string | null>(null)
 const submitted = ref<ReportFilters | null>(null)
 
+// What data exists, so the filters can say so before a report is run.
+const { stripProps, blocked, selectLatestIfEmpty, annotateRoutes } = useReportCoverage({ feedCode: selectedAvlFeedCode, startDate: toRef(filters, 'startDate'), endDate: toRef(filters, 'endDate'), routeId: toRef(filters, 'routeId') })
+selectLatestIfEmpty((date) => {
+  filters.startDate = date
+  filters.endDate = date
+})
+
 // The filters panel starts open and collapses once a report has run, so the
 // results get the room back; re-opening is still one click away via the
 // accordion header.
@@ -113,7 +123,8 @@ const canRun = computed(
   () =>
     !!selectedAvlFeedCode.value &&
     !!filters.routeId &&
-    isValidAdherenceRange(filters.startDate, filters.endDate),
+    isValidAdherenceRange(filters.startDate, filters.endDate)
+    && !blocked.value,
 )
 
 function runReport() {
@@ -207,7 +218,7 @@ const overall = computed(() =>
 const tabItems = computed(() => [
   { label: t('reports.route.stops'), value: 'stops', icon: 'i-lucide-map-pin' },
   { label: t('reports.route.trips'), value: 'trips', icon: 'i-lucide-git-branch' },
-  ...(blockRows.value.length > 1
+  ...(blockRows.value.some((r) => r.key !== NO_BLOCK)
     ? [{ label: t('reports.route.blocks'), value: 'blocks', icon: 'i-lucide-layers' }]
     : []),
 ])
@@ -337,13 +348,13 @@ async function printPdf() {
               :description="routesError.message"
             />
 
-            <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto_auto] md:items-end">
+            <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto] md:items-end">
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.route') }}
                 <USelectMenu
                   v-model="filters.routeId"
                   data-testid="report-route"
-                  :items="routeItems"
+                  :items="annotateRoutes(routeItems)"
                   value-key="value"
                   searchable
                   :placeholder="$t('reports.filters.selectRoute')"
@@ -351,12 +362,12 @@ async function printPdf() {
                 />
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.startDate') }}
-                <UInput v-model="filters.startDate" type="date" data-testid="report-start-date" />
-              </label>
-              <label class="grid gap-1 text-sm font-medium text-muted">
-                {{ $t('reports.filters.endDate') }}
-                <UInput v-model="filters.endDate" type="date" data-testid="report-end-date" />
+                {{ $t('reports.filters.dateRange') }}
+                <DateRangeInput
+                  v-model:start="filters.startDate"
+                  v-model:end="filters.endDate"
+                  data-testid="report-date-range"
+                />
               </label>
             </div>
 
@@ -378,6 +389,13 @@ async function printPdf() {
                 <UInput v-model.number="filters.lateMin" type="number" min="0" max="10" step="0.5" data-testid="report-late-min" />
               </label>
             </div>
+
+            <ReportCoverageStrip
+              v-bind="stripProps"
+              v-model:start="filters.startDate"
+              v-model:end="filters.endDate"
+              class="mt-4"
+            />
 
             <div class="mt-4 flex items-center justify-between gap-3">
               <p
@@ -505,7 +523,7 @@ async function printPdf() {
           </div>
 
           <section v-if="tab === 'blocks'" class="print:hidden" data-testid="blocks-summary">
-            <table class="w-full text-sm">
+            <table class="report-table w-full text-sm">
               <thead>
                 <tr class="border-b border-default text-left text-muted">
                   <th class="py-2">{{ $t('reports.route.block') }}</th>
@@ -533,7 +551,7 @@ async function printPdf() {
           </section>
 
           <section v-else-if="tab === 'trips'" class="print:hidden" data-testid="trips-summary">
-            <table class="w-full text-sm">
+            <table class="report-table w-full text-sm">
               <thead>
                 <tr class="border-b border-default text-left text-muted">
                   <th class="py-2">{{ $t('explore.col.trip') }}</th>
@@ -593,7 +611,7 @@ async function printPdf() {
               <h3 class="mb-2 hidden text-base font-semibold print:block">{{ $t('reports.route.direction', { n: d.direction }) }}</h3>
               <AdherenceStackedChart v-if="view === 'chart'" :stops="visibleStops(d.stops)" />
               <div v-else>
-              <table class="w-full text-sm">
+              <table class="report-table w-full text-sm">
                 <thead>
                   <tr class="border-b border-default text-left text-muted">
                     <th class="w-8 py-1.5">#</th>
@@ -619,9 +637,9 @@ async function printPdf() {
                       </td>
                       <td class="hidden py-1.5 md:table-cell">
                         <div class="flex h-2 w-full overflow-hidden rounded-full bg-elevated">
-                          <div class="bg-error" :style="{ width: `${pct(s.early.length, s.early.length + s.onTime.length + s.late.length)}%` }" />
-                          <div class="bg-success" :style="{ width: `${pct(s.onTime.length, s.early.length + s.onTime.length + s.late.length)}%` }" />
-                          <div class="bg-warning" :style="{ width: `${pct(s.late.length, s.early.length + s.onTime.length + s.late.length)}%` }" />
+                          <div class="adh-bar-error" :style="{ width: `${pct(s.early.length, s.early.length + s.onTime.length + s.late.length)}%` }" />
+                          <div class="adh-bar-success" :style="{ width: `${pct(s.onTime.length, s.early.length + s.onTime.length + s.late.length)}%` }" />
+                          <div class="adh-bar-warning" :style="{ width: `${pct(s.late.length, s.early.length + s.onTime.length + s.late.length)}%` }" />
                         </div>
                       </td>
                       <td class="py-1.5 text-right tabular-nums" :class="s.early.length ? 'font-semibold text-error' : 'text-dimmed'">{{ s.early.length }}</td>

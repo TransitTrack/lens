@@ -60,7 +60,9 @@
     "preparingFeed": "Préparation de {name}",
     "feedFallback": "flux",
     "preparingDataset": "Préparation du premier jeu de données. La navigation sera débloquée lorsqu'il sera prêt.",
-    "loadingFeedStatus": "Chargement de l'état du flux…"
+    "loadingFeedStatus": "Chargement de l'état du flux…",
+    "blockAdherenceSummary": "Synthèse de ponctualité par bloc",
+    "adherenceByBlock": "Ponctualité par bloc"
   },
   "userMenu": {
     "language": "Langue",
@@ -785,8 +787,6 @@
     },
     "filters": {
       "title": "Filtres du rapport",
-      "startDate": "Date de début",
-      "endDate": "Date de fin",
       "endBeforeStart": "La date de fin doit être égale ou postérieure à la date de début.",
       "startTime": "Heure de début",
       "endTime": "Heure de fin",
@@ -801,7 +801,11 @@
       "selectRoute": "Sélectionner une ligne",
       "selectStop": "Sélectionner un arrêt",
       "selectTrip": "Sélectionner un voyage",
-      "selectVehicle": "Sélectionner un véhicule"
+      "selectVehicle": "Sélectionner un véhicule",
+      "dateRange": "Période",
+      "pickDates": "Choisir les dates",
+      "block": "Bloc",
+      "selectBlock": "Choisir un bloc"
     },
     "error": {
       "routes": "Impossible de charger les lignes",
@@ -947,6 +951,43 @@
       "confidenceSmall": "Faible",
       "confidenceMedium": "Moyenne",
       "confidenceLarge": "Grande"
+    },
+    "coverage": {
+      "title": "Données disponibles · {n} derniers jours",
+      "noneInWindow": "Aucune donnée AVL sur cette période",
+      "latest": "Dernières données : {date}",
+      "dayTitle": "{date} : {n} positions, {trips} voyages",
+      "dayNone": "{date} : aucune donnée",
+      "checking": "Vérification des données disponibles…",
+      "rangeNone": "Aucune donnée AVL entre {start} et {end}.",
+      "rangePartial": "{n} jours sur {total} de la période ont des données.",
+      "rangeFull": "Données disponibles pour ce jour. | Données sur les {total} jours.",
+      "hint": "Cliquez sur un jour pour le choisir, Maj+clic pour étendre la période.",
+      "summary": "{routes} lignes · jusqu’à {trips} voyages/jour avec données",
+      "jump": "Aller au {date}",
+      "noData": "aucune donnée sur la période",
+      "routeData": "{trips} voyages · {n} positions",
+      "tripData": "{n} relevé | {n} relevés",
+      "noRoute": "Cette ligne n’a pas de données sur la période choisie.",
+      "noTrip": "Ce voyage n’a pas de données sur la période choisie."
+    },
+    "blocks": {
+      "title": "Synthèse de ponctualité de tous les blocs",
+      "description": "Écart moyen et taux de ponctualité par bloc sur une période",
+      "search": "Rechercher un bloc ou une ligne",
+      "noMatch": "Aucun bloc ne correspond aux filtres.",
+      "showMore": "Afficher plus ({n} restants)",
+      "routes": "Lignes",
+      "itemData": "{trips} courses · {pct} % à l’heure"
+    },
+    "block": {
+      "title": "Ponctualité d’un bloc",
+      "description": "Toutes les courses d’un bloc sur une période, avec leur ponctualité",
+      "loadingBlocks": "Chargement des blocs…",
+      "noneInRange": "Aucun bloc avec des données sur cette période",
+      "missing": "Le bloc {id} n’a pas de données sur cette période.",
+      "empty": "Aucune donnée de ponctualité pour ce bloc sur cette période.",
+      "all": "Tous les blocs"
     }
   },
   "drafts": {

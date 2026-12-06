@@ -249,3 +249,25 @@ body {
     transition: none;
   }
 }
+
+/* Report tables: taller rows. Unlayered on purpose, so it wins over the per-cell `py-*` utilities. */
+.report-table td {
+  padding-block: 0.875rem;
+}
+
+.report-table th {
+  padding-block: 0.75rem;
+}
+
+/* Softer, pastel fills for adherence bars (the saturated semantic colors stay for text and dots). */
+.adh-bar-error {
+  background-color: color-mix(in srgb, var(--ui-color-error-400, #f87171) 62%, #d4d4d8);
+}
+
+.adh-bar-success {
+  background-color: color-mix(in srgb, var(--ui-color-success-400, #4ade80) 62%, #d4d4d8);
+}
+
+.adh-bar-warning {
+  background-color: color-mix(in srgb, var(--ui-color-warning-400, #fbbf24) 62%, #d4d4d8);
+}

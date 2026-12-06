@@ -227,14 +227,14 @@ const dirLabel = computed(() =>
         {{ activeStopName ?? $t('drafts.stopNumber', { n: activeCell?.stopSequence }) }}
       </div>
       <div class="grid grid-cols-3 gap-2">
-        <UFormField :label="$t('drafts.arrival')" size="xs">
-          <UInput v-model="arrText" type="text" size="xs" :placeholder="$t('drafts.example', { value: '7:33' })" :disabled="readOnly" @change="commitArrText" />
+        <UFormField :label="$t('drafts.arrival')">
+          <UInput v-model="arrText" type="text" :placeholder="$t('drafts.example', { value: '7:33' })" :disabled="readOnly" @change="commitArrText" />
         </UFormField>
-        <UFormField :label="$t('drafts.departure')" size="xs">
-          <UInput v-model="depText" type="text" size="xs" :placeholder="$t('drafts.example', { value: '7:33' })" :disabled="readOnly" @change="commitDepText" />
+        <UFormField :label="$t('drafts.departure')">
+          <UInput v-model="depText" type="text" :placeholder="$t('drafts.example', { value: '7:33' })" :disabled="readOnly" @change="commitDepText" />
         </UFormField>
-        <UFormField :label="$t('drafts.dwell')" size="xs">
-          <UInput v-model.number="dwell" type="number" size="xs" :disabled="readOnly" @change="commitDwell" />
+        <UFormField :label="$t('drafts.dwell')">
+          <UInput v-model.number="dwell" type="number" :disabled="readOnly" @change="commitDwell" />
         </UFormField>
       </div>
     </div>

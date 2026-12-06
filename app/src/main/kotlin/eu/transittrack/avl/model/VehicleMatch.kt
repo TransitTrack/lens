@@ -1,7 +1,10 @@
 package eu.transittrack.avl.model
 
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
+import org.jetbrains.exposed.v1.core.CustomFunction
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Sequence
@@ -14,6 +17,9 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.min
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.core.stringLiteral
+import org.jetbrains.exposed.v1.javatime.JavaInstantColumnType
+import org.jetbrains.exposed.v1.javatime.JavaLocalDateColumnType
 import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -50,6 +56,13 @@ class VehicleMatch(
     var predictionStatus: PredictionStatus = PredictionStatus.PENDING,
     var predictedAt: Instant? = null,
     var id: Long? = null,
+)
+
+/** Matches of one trip row on one agency-local calendar day, for the reports' data-coverage view. */
+data class DayTripMatchCount(
+    val day: LocalDate,
+    val tripRowId: Long,
+    val matchCount: Long,
 )
 
 data class PendingPredictionMetrics(
@@ -239,6 +252,25 @@ class VehicleMatchRepository {
             .where { VehicleMatchTable.predictionStatus eq PredictionStatus.PENDING }
             .groupBy(VehicleMatchTable.feedCode)
             .map { PendingPredictionMetrics(it[VehicleMatchTable.feedCode], it[pendingCount], it[oldestCreatedAt]) }
+    }
+
+    /** Match counts per agency-local day and trip row in `[from, until)`; one aggregate query, no row reads. */
+    fun countByDayAndTrip(
+        feedCode: String,
+        from: Instant,
+        until: Instant,
+        zone: ZoneId,
+    ): List<DayTripMatchCount> {
+        val localTs = CustomFunction<Instant>("timezone", JavaInstantColumnType(), stringLiteral(zone.id), VehicleMatchTable.ts)
+        val day = CustomFunction<LocalDate>("DATE", JavaLocalDateColumnType(), localTs)
+        val matches = VehicleMatchTable.id.count()
+        return VehicleMatchTable
+            .select(day, VehicleMatchTable.tripRowId, matches)
+            .where {
+                (VehicleMatchTable.feedCode eq feedCode) and (VehicleMatchTable.ts greaterEq from) and
+                    (VehicleMatchTable.ts less until)
+            }.groupBy(day, VehicleMatchTable.tripRowId)
+            .map { DayTripMatchCount(it[day], it[VehicleMatchTable.tripRowId], it[matches]) }
     }
 
     fun findInWindow(

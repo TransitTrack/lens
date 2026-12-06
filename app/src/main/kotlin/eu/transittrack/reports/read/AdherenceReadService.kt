@@ -10,6 +10,7 @@ import eu.transittrack.Role
 import eu.transittrack.avl.model.AvlFeedRepository
 import eu.transittrack.gtfs.model.RouteRepository
 import eu.transittrack.gtfs.read.RevisionResolver
+import eu.transittrack.reports.model.BlockAdherenceSummary
 import eu.transittrack.reports.model.RouteAdherenceSummary
 import eu.transittrack.reports.model.StopPassage
 import eu.transittrack.reports.model.TripAdherenceSummary
@@ -92,13 +93,49 @@ class AdherenceReadService(
         routeId: String?,
         startDate: String,
         endDate: String,
+        blockId: String? = null,
     ): List<TripAdherenceSummary> {
         val (start, end) = parseRange(startDate, endDate)
         return derivation
             .derive(feedCode, start, end, routeId = routeId)
+            .filter { blockId == null || it.blockId == blockId }
             .groupBy { it.tripId to it.serviceDate }
             .mapNotNull { (key, passages) -> summarizeTrip(key.first, key.second, passages) }
             .sortedWith(compareBy({ it.tripId }, { it.serviceDate }))
+    }
+
+    /** One summary per block that has at least one adherence sample; passages without a block are skipped. */
+    fun allBlocksAdherence(
+        feedCode: String,
+        routeId: String?,
+        startDate: String,
+        endDate: String,
+    ): List<BlockAdherenceSummary> {
+        val (start, end) = parseRange(startDate, endDate)
+        return derivation
+            .derive(feedCode, start, end, routeId = null)
+            .filter { it.blockId != null }
+            .groupBy { it.blockId!! }
+            .filterValues { passages -> routeId == null || passages.any { it.routeId == routeId } }
+            .mapNotNull { (blockId, passages) -> summarizeBlock(blockId, passages) }
+            .sortedBy { it.blockId }
+    }
+
+    private fun summarizeBlock(
+        blockId: String,
+        passages: List<StopPassage>,
+    ): BlockAdherenceSummary? {
+        val sampled = passages.filter { it.adherenceSec != null }
+        if (sampled.isEmpty()) return null
+        val samples = sampled.mapNotNull { it.adherenceSec }
+        return BlockAdherenceSummary(
+            blockId = blockId,
+            routeIds = sampled.map { it.routeId }.distinct().sorted(),
+            tripCount = sampled.map { it.tripId to it.serviceDate }.distinct().size,
+            sampleCount = samples.size,
+            meanAdherenceSec = samples.average(),
+            onTimePct = onTimePct(samples),
+        )
     }
 
     private fun resolveRevisionId(feedCode: String): Long {
@@ -136,6 +173,7 @@ class AdherenceReadService(
             sampleCount = samples.size,
             meanAdherenceSec = samples.average(),
             onTimePct = onTimePct(samples),
+            blockId = passages.firstNotNullOfOrNull { it.blockId },
         )
     }
 

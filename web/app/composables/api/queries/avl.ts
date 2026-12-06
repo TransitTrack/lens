@@ -1,8 +1,20 @@
 import { defineQueryOptions } from '@pinia/colada'
-import { Avl, type AvlFeed, AvlFeedCatalog, type AvlReport, type AvlReportCatalog, type AvlReportPage, type Headway, optional, type PredictionAccuracySummary, type PredictionAlgorithm, type PredictionDayType, Predictions, type PredictionTimeBand, Reports, type RouteAdherenceSummary, type StopPassage, type StopPrediction, type TripAdherenceSummary, type Vehicle, type VehicleTrail } from '~/api'
+import { Avl, type AvlFeed, AvlFeedCatalog, type AvlReport, type AvlReportCatalog, type AvlReportCoverage, type AvlReportPage, type Headway, optional, type PredictionAccuracySummary, type PredictionAlgorithm, type PredictionDayType, Predictions, type PredictionTimeBand, Reports, type RouteAdherenceSummary, type StopPassage, type StopPrediction, type TripAdherenceSummary, type Vehicle, type VehicleTrail } from '~/api'
 import { fetchAllPages } from '~/utils/restPagination'
 import type { VehicleRow } from '~/types/vehicles'
 import { avlKeys } from '../keys/avl'
+
+/** GET /feeds/{feedCode}/avl/reports/coverage — which days, routes and (with `routeId`) trips have matched AVL data in a date range. */
+export const avlReportCoverageQuery = defineQueryOptions((p: { feedCode: string, startDate: string, endDate: string, routeId?: string }) => ({
+  key: avlKeys.resource(p.feedCode, 'report-coverage', { startDate: p.startDate, endDate: p.endDate, routeId: p.routeId }),
+  query: async ({ signal }): Promise<AvlReportCoverage> =>
+    (await Reports.avlReportCoverage({
+      path: { feedCode: p.feedCode },
+      query: { startDate: p.startDate, endDate: p.endDate, routeId: p.routeId },
+      signal,
+    })).data,
+  staleTime: 60_000,
+}))
 
 /** GET /feeds/{feedCode}/avl/reports/route-adherence — per-route adherence summaries in a date range (all pages). */
 export const allRoutesAdherenceQuery = defineQueryOptions((p: { feedCode: string, startDate: string, endDate: string }) => ({
@@ -16,10 +28,21 @@ export const allRoutesAdherenceQuery = defineQueryOptions((p: { feedCode: string
 }))
 
 /** GET /feeds/{feedCode}/avl/reports/trip-adherence — per-trip adherence summaries in a date range, optionally for one route (all pages). */
-export const allTripsAdherenceQuery = defineQueryOptions((p: { feedCode: string, routeId?: string, startDate: string, endDate: string }) => ({
-  key: avlKeys.resource(p.feedCode, 'all-trips-adherence', { routeId: p.routeId, startDate: p.startDate, endDate: p.endDate }),
+export const allTripsAdherenceQuery = defineQueryOptions((p: { feedCode: string, routeId?: string, blockId?: string, startDate: string, endDate: string }) => ({
+  key: avlKeys.resource(p.feedCode, 'all-trips-adherence', { routeId: p.routeId, blockId: p.blockId, startDate: p.startDate, endDate: p.endDate }),
   query: ({ signal }): Promise<TripAdherenceSummary[]> =>
     fetchAllPages((offset, limit) => Reports.allTripsAdherence({
+      path: { feedCode: p.feedCode },
+      query: { routeId: p.routeId, blockId: p.blockId, startDate: p.startDate, endDate: p.endDate, offset, limit },
+      signal,
+    })),
+}))
+
+/** GET /feeds/{feedCode}/avl/reports/block-adherence — per-block adherence summaries in a date range, optionally for blocks serving one route (all pages). */
+export const allBlocksAdherenceQuery = defineQueryOptions((p: { feedCode: string, routeId?: string, startDate: string, endDate: string }) => ({
+  key: avlKeys.resource(p.feedCode, 'all-blocks-adherence', { routeId: p.routeId, startDate: p.startDate, endDate: p.endDate }),
+  query: ({ signal }): Promise<BlockAdherenceSummary[]> =>
+    fetchAllPages((offset, limit) => Reports.allBlocksAdherence({
       path: { feedCode: p.feedCode },
       query: { routeId: p.routeId, startDate: p.startDate, endDate: p.endDate, offset, limit },
       signal,

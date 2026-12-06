@@ -14,8 +14,11 @@ import org.springframework.web.server.ResponseStatusException
 import eu.transittrack.ConditionalOnRole
 import eu.transittrack.Role
 import eu.transittrack.reports.read.AdherenceReadService
+import eu.transittrack.reports.read.CoverageReadService
 import eu.transittrack.rest.generated.api.ReportsApi
 import eu.transittrack.rest.generated.model.AvlOccupancyStatus
+import eu.transittrack.rest.generated.model.AvlReportCoverage
+import eu.transittrack.rest.generated.model.BlockAdherenceSummary
 import eu.transittrack.rest.generated.model.Problem
 import eu.transittrack.rest.generated.model.RouteAdherenceSummary
 import eu.transittrack.rest.generated.model.StopPassage
@@ -26,6 +29,7 @@ import eu.transittrack.rest.generated.model.TripAdherenceSummary
 @ConditionalOnRole(Role.API)
 class ReportsRestController(
     private val read: AdherenceReadService,
+    private val coverage: CoverageReadService,
 ) : ReportsApi {
     @ExceptionHandler(ResponseStatusException::class)
     fun handleInvalidRequest(ex: ResponseStatusException): ResponseEntity<Problem> =
@@ -56,6 +60,22 @@ class ReportsRestController(
         return ResponseEntity.ok().header("X-Total-Count", all.size.toString()).body(all.drop(offset).take(limit).map(map))
     }
 
+    override fun avlReportCoverage(
+        feedCode: String,
+        startDate: String,
+        endDate: String,
+        routeId: String?,
+    ): ResponseEntity<AvlReportCoverage> {
+        try {
+            if (LocalDate.parse(endDate).isBefore(LocalDate.parse(startDate))) {
+                throw ResponseStatusException(HttpStatus.BAD_REQUEST, "End date must not be before start date")
+            }
+        } catch (ex: DateTimeParseException) {
+            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Dates must be in ISO-8601 format", ex)
+        }
+        return ResponseEntity.ok(coverage.coverage(feedCode, startDate, endDate, routeId))
+    }
+
     override fun allRoutesAdherence(
         feedCode: String,
         startDate: String,
@@ -71,10 +91,28 @@ class ReportsRestController(
         startDate: String,
         endDate: String,
         routeId: String?,
+        blockId: String?,
         offset: Int,
         limit: Int,
-    ) = page(offset, limit, startDate, endDate, { read.allTripsAdherence(feedCode, routeId, startDate, endDate) }) {
-        TripAdherenceSummary(it.tripId, it.routeId, it.serviceDate.toString(), it.sampleCount, it.meanAdherenceSec, it.onTimePct)
+    ) = page(offset, limit, startDate, endDate, { read.allTripsAdherence(feedCode, routeId, startDate, endDate, blockId) }) {
+        TripAdherenceSummary(
+            tripId = it.tripId, routeId = it.routeId, serviceDate = it.serviceDate.toString(), sampleCount = it.sampleCount,
+            meanAdherenceSec = it.meanAdherenceSec, onTimePct = it.onTimePct, blockId = it.blockId,
+        )
+    }
+
+    override fun allBlocksAdherence(
+        feedCode: String,
+        startDate: String,
+        endDate: String,
+        routeId: String?,
+        offset: Int,
+        limit: Int,
+    ) = page(offset, limit, startDate, endDate, { read.allBlocksAdherence(feedCode, routeId, startDate, endDate) }) {
+        BlockAdherenceSummary(
+            blockId = it.blockId, routeIds = it.routeIds, tripCount = it.tripCount, sampleCount = it.sampleCount,
+            meanAdherenceSec = it.meanAdherenceSec, onTimePct = it.onTimePct,
+        )
     }
 
     override fun routeAdherence(

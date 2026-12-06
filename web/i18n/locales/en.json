@@ -60,7 +60,9 @@
     "preparingFeed": "Preparing {name}",
     "feedFallback": "feed",
     "preparingDataset": "Preparing the first dataset. Browsing will unlock when it is ready.",
-    "loadingFeedStatus": "Loading feed status…"
+    "loadingFeedStatus": "Loading feed status…",
+    "blockAdherenceSummary": "Block adherence summary",
+    "adherenceByBlock": "Adherence by block"
   },
   "userMenu": {
     "language": "Language",
@@ -785,8 +787,6 @@
     },
     "filters": {
       "title": "Report filters",
-      "startDate": "Start date",
-      "endDate": "End date",
       "endBeforeStart": "End date must be on or after the start date.",
       "startTime": "Start time",
       "endTime": "End time",
@@ -801,7 +801,11 @@
       "selectRoute": "Select route",
       "selectStop": "Select stop",
       "selectTrip": "Select trip",
-      "selectVehicle": "Select vehicle"
+      "selectVehicle": "Select vehicle",
+      "dateRange": "Date range",
+      "pickDates": "Pick dates",
+      "block": "Block",
+      "selectBlock": "Select a block"
     },
     "error": {
       "routes": "Couldn't load routes",
@@ -947,6 +951,43 @@
       "confidenceSmall": "Small",
       "confidenceMedium": "Medium",
       "confidenceLarge": "Large"
+    },
+    "coverage": {
+      "title": "Available data · last {n} days",
+      "noneInWindow": "No AVL data in this period",
+      "latest": "Latest data: {date}",
+      "dayTitle": "{date}: {n} positions, {trips} trips",
+      "dayNone": "{date}: no data",
+      "checking": "Checking available data…",
+      "rangeNone": "No AVL data between {start} and {end}.",
+      "rangePartial": "{n} of {total} days in this range have data.",
+      "rangeFull": "Data available for this day. | Data on all {total} days.",
+      "hint": "Click a day to select it, Shift+click to extend the range.",
+      "summary": "{routes} routes · up to {trips} trips/day with data",
+      "jump": "Go to {date}",
+      "noData": "no data in range",
+      "routeData": "{trips} trips · {n} positions",
+      "tripData": "{n} position | {n} positions",
+      "noRoute": "This route has no data in the selected range.",
+      "noTrip": "This trip has no data in the selected range."
+    },
+    "blocks": {
+      "title": "Schedule Adherence Summary for all Blocks",
+      "description": "Mean adherence and on-time rate per block over a date range",
+      "search": "Search block or route",
+      "noMatch": "No block matches the filters.",
+      "showMore": "Show more ({n} left)",
+      "routes": "Routes",
+      "itemData": "{trips} trips · {pct}% on time"
+    },
+    "block": {
+      "title": "Schedule Adherence for a Block",
+      "description": "Every trip a block ran in a date range, with its adherence",
+      "loadingBlocks": "Loading blocks…",
+      "noneInRange": "No blocks with data in this range",
+      "missing": "Block {id} has no data in this range.",
+      "empty": "No schedule adherence data for this block in this range.",
+      "all": "All blocks"
     }
   },
   "drafts": {

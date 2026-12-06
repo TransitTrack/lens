@@ -3272,6 +3272,52 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /feeds/{feedCode}/avl/reports/coverage:
+    get:
+      operationId: avlReportCoverage
+      tags:
+      - Reports
+      summary: Which days, routes and trips have matched AVL data in a date range, for pre-filling report filters.
+      description: Counts matched vehicle positions, not derived stop passages, so it is cheap; a day, route or trip listed here
+        may still produce no adherence rows. Days are agency-local calendar days of the position timestamp, so they can differ
+        by one from a trip's inferred service date around midnight. Only the AVL retention window holds data.
+      parameters:
+      - name: feedCode
+        in: path
+        required: true
+        description: Feed code; a feed's real-time (AVL) side shares its code.
+        schema:
+          type: string
+      - name: startDate
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: endDate
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: routeId
+        in: query
+        description: When given, trips lists the trips of this route that have data in the range.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvlReportCoverage'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /feeds/{feedCode}/avl/reports/route-adherence:
     get:
       operationId: allRoutesAdherence
@@ -3397,6 +3443,71 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /feeds/{feedCode}/avl/reports/block-adherence:
+    get:
+      operationId: allBlocksAdherence
+      tags:
+      - Reports
+      summary: Per-block adherence aggregates over a date range. Pass routeId to keep blocks that served that route.
+      parameters:
+      - name: feedCode
+        in: path
+        required: true
+        description: Feed code; a feed's real-time (AVL) side shares its code.
+        schema:
+          type: string
+      - name: routeId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: startDate
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: endDate
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BlockAdherenceSummary'
+          headers:
+            X-Total-Count:
+              description: Total matching rows before pagination.
+              required: true
+              schema:
+                type: integer
+                minimum: 0
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /feeds/{feedCode}/avl/reports/trip-adherence:
     get:
       operationId: allTripsAdherence
@@ -3413,6 +3524,12 @@ paths:
       - name: routeId
         in: query
         required: false
+        schema:
+          type: string
+      - name: blockId
+        in: query
+        required: false
+        description: Only trip executions of this block_id.
         schema:
           type: string
       - name: startDate
@@ -6910,6 +7027,76 @@ components:
       - stopId
       - stopPathIndex
       - vehicleId
+    AvlReportCoverage:
+      type: object
+      properties:
+        timeZone:
+          type: string
+          description: IANA time zone the days are expressed in.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageDay'
+          description: Days with data in the requested range, ascending; days without data are omitted.
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageRoute'
+          description: Routes with data in the requested range.
+        trips:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageTrip'
+          description: Trips of the requested route with data in the range; empty when no routeId was given.
+      description: Where matched AVL data exists within a date range.
+      required:
+      - timeZone
+      - days
+      - routes
+      - trips
+    CoverageDay:
+      type: object
+      properties:
+        date:
+          type: string
+          description: Agency-local calendar day, ISO-8601.
+        matchCount:
+          type: integer
+          format: int64
+        tripCount:
+          type: integer
+          format: int32
+          description: Distinct trips seen that day.
+      required:
+      - date
+      - matchCount
+      - tripCount
+    CoverageRoute:
+      type: object
+      properties:
+        routeId:
+          type: string
+        matchCount:
+          type: integer
+          format: int64
+        tripCount:
+          type: integer
+          format: int32
+      required:
+      - routeId
+      - matchCount
+      - tripCount
+    CoverageTrip:
+      type: object
+      properties:
+        tripId:
+          type: string
+        matchCount:
+          type: integer
+          format: int64
+      required:
+      - tripId
+      - matchCount
     RouteAdherenceSummary:
       type: object
       properties:
@@ -6936,6 +7123,38 @@ components:
       - sampleCount
       - meanAdherenceSec
       - onTimePct
+    BlockAdherenceSummary:
+      type: object
+      properties:
+        blockId:
+          type: string
+        routeIds:
+          type: array
+          items:
+            type: string
+          description: Routes the block's trips served in the range, sorted.
+        tripCount:
+          type: integer
+          format: int32
+          description: Distinct trip executions (tripId + serviceDate) with at least one sample.
+        sampleCount:
+          type: integer
+          format: int32
+        meanAdherenceSec:
+          type: number
+          format: double
+        onTimePct:
+          type: number
+          format: double
+          description: Percentage of samples within the on-time window, from 0 to 100.
+      description: Aggregate schedule adherence for one block over a date range, from non-null StopPassage.adherenceSec samples.
+      required:
+      - blockId
+      - routeIds
+      - tripCount
+      - sampleCount
+      - meanAdherenceSec
+      - onTimePct
     TripAdherenceSummary:
       type: object
       properties:
@@ -6943,6 +7162,10 @@ components:
           type: string
         routeId:
           type: string
+        blockId:
+          anyOf:
+          - type: string
+          - type: 'null'
         serviceDate:
           type: string
         sampleCount:

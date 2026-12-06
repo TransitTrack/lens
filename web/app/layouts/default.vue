@@ -197,6 +197,16 @@ const REPORTS: NavLeaf[] = [
     path: '/reports/adherence-trips',
   },
   {
+    labelKey: 'nav.blockAdherenceSummary',
+    icon: 'i-lucide-layers',
+    path: '/reports/adherence-blocks',
+  },
+  {
+    labelKey: 'nav.adherenceByBlock',
+    icon: 'i-lucide-layers-2',
+    path: '/reports/adherence-block',
+  },
+  {
     labelKey: 'nav.adherenceByStop',
     icon: 'i-lucide-map-pin',
     path: '/reports/adherence-stop',
