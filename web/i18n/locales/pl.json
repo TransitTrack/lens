@@ -823,13 +823,8 @@
       "scheduledTime": "Godzina rozkładowa",
       "observedTime": "Godzina zaobserwowana",
       "arrival": "Przyjazd",
-      "departure": "Odjazd",
       "schedule": "Rozkład",
-      "passengerCount": "Liczba pasażerów",
-      "change": "Zmiana",
-      "busFilling": "Zapełnienie autobusu",
       "occupancyStatus": "Stan zapełnienia",
-      "stopWithId": "{name}, ID: {id}",
       "location": "Lokalizacja",
       "processingTime": "Czas przetwarzania",
       "source": "Źródło",
@@ -843,21 +838,67 @@
     "routes": {
       "title": "Punktualność rozkładowa dla wszystkich linii",
       "description": "Średnia punktualność i odsetek punktualnych przejazdów na linię w wybranym zakresie dat",
-      "empty": "Brak danych o punktualności rozkładowej dla tego zakresu dat."
+      "empty": "Brak danych o punktualności rozkładowej dla tego zakresu dat.",
+      "networkOnTime": "Punktualność sieci",
+      "routesCount": "Linie",
+      "passages": "przejazdów",
+      "needsAttention": "Wymaga uwagi",
+      "search": "Szukaj linii",
+      "noMatch": "Brak linii pasujących do wyszukiwania."
     },
     "trips": {
       "title": "Raport punktualności rozkładowej dla wszystkich kursów",
-      "description": "Średnia punktualność i odsetek punktualnych przejazdów na kurs, opcjonalnie filtrowane według linii"
+      "description": "Średnia punktualność i odsetek punktualnych przejazdów na kurs, opcjonalnie filtrowane według linii",
+      "poor": "Słabo",
+      "fair": "Średnio",
+      "good": "Dobrze",
+      "search": "Szukaj kursu lub linii",
+      "noMatch": "Brak kursów pasujących do filtrów.",
+      "showMore": "Pokaż więcej (pozostało {n})"
     },
     "route": {
       "title": "Punktualność rozkładowa dla linii",
       "description": "Punktualność na każdym przystanku dla każdego kursu linii w wybranym zakresie dat",
-      "empty": "Brak danych o punktualności rozkładowej dla tej linii i zakresu dat."
+      "empty": "Brak danych o punktualności rozkładowej dla tej linii i zakresu dat.",
+      "early": "Za szybko",
+      "onTime": "Punktualnie",
+      "late": "Spóźnione",
+      "fromTime": "Od godziny",
+      "toTime": "Do godziny",
+      "allowedEarly": "Dozwolone przyspieszenie (min)",
+      "allowedLate": "Dozwolone opóźnienie (min)",
+      "viewTable": "Tabela",
+      "viewChart": "Wykres",
+      "pdf": "Eksport PDF",
+      "direction": "Kierunek {n}",
+      "csv": {
+        "button": "Pobierz CSV",
+        "direction": "Kierunek",
+        "seq": "#",
+        "stopId": "ID przystanku",
+        "stopName": "Nazwa przystanku"
+      },
+      "idPrefix": "Kod:",
+      "allRoutes": "Wszystkie linie",
+      "block": "Brygada",
+      "blocks": "Brygady",
+      "trips": "Kursy",
+      "noBlock": "(brak brygady)",
+      "stops": "Przystanki",
+      "passages": "Obserwowane przejazdy",
+      "distribution": "Rozkład",
+      "thresholdsNote": "Punktualnie = do {early} min przed lub {late} min po czasie",
+      "stopsCount": "przystanków",
+      "onlyDeviations": "Tylko przystanki z odchyleniami"
     },
     "trip": {
       "title": "Punktualność rozkładowa dla kursu",
       "description": "Punktualność na każdym przystanku dla jednego kursu we wszystkich dniach kursowania z wybranego zakresu dat",
-      "empty": "Brak danych o punktualności rozkładowej dla tego kursu i zakresu dat."
+      "empty": "Brak danych o punktualności rozkładowej dla tego kursu i zakresu dat.",
+      "observedStops": "Zaobserwowane przystanki",
+      "maxLate": "Maks. opóźnienie",
+      "maxEarly": "Maks. przyspieszenie",
+      "profile": "Odchylenie na trasie (góra = opóźnienie, dół = za wcześnie)"
     },
     "stop": {
       "title": "Punktualność rozkładowa dla przystanku",

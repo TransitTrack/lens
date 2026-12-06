@@ -3,7 +3,6 @@ import { useQuery } from '@pinia/colada'
 import { allTripsAdherenceQuery } from '~/composables/api/queries/avl'
 import { routesQuery } from '~/composables/api/queries/gtfs'
 import type { TripAdherenceSummary } from '~/api'
-import type { TableColumn } from '@nuxt/ui'
 import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
@@ -26,7 +25,7 @@ function today(): string {
 }
 
 const { t } = useI18n()
-const { selectedFeedCode, selectedAvlFeedCode } = useFeeds()
+const { selectedFeedCode, selectedAvlFeedCode, feedPath } = useFeeds()
 
 const filters = reactive<ReportFilters>({
   routeId: null,
@@ -76,6 +75,17 @@ function runReport() {
   openFilterAccordion.value = undefined
 }
 
+// Runs on its own for the chosen (default: today) range once the AVL feed resolves.
+if (canRun.value) {
+  runReport()
+} else {
+  const stopAutoRun = watch(canRun, (ok) => {
+    if (!ok) return
+    runReport()
+    stopAutoRun()
+  })
+}
+
 const {
   data: adherence,
   isLoading: adherenceLoading,
@@ -87,30 +97,108 @@ const {
 
 type ReportRow = TripAdherenceSummary
 
-const rows = computed<ReportRow[]>(() =>
-  [...(adherence.value ?? [])].sort((a, b) =>
-    a.tripId.localeCompare(b.tripId, undefined, { numeric: true }),
-  ),
-)
+const routeById = computed(() => new Map((routes.value ?? []).map((r) => [r.routeId, r])))
+function routeName(routeId: string) {
+  return routeById.value.get(routeId)?.routeShortName ?? routeId
+}
 
-const columns = computed<TableColumn<ReportRow>[]>(() => [
-  { accessorKey: 'tripId', header: t('explore.col.trip') },
-  { accessorKey: 'routeId', header: t('explore.col.route') },
-  { accessorKey: 'serviceDate', header: t('reports.col.serviceDate') },
-  { accessorKey: 'sampleCount', header: t('reports.col.sampleCount') },
-  {
-    id: 'meanAdherence',
-    header: t('reports.col.meanAdherence'),
-    cell: ({ row }) => formatAdherence(Math.round(row.original.meanAdherenceSec), t),
-  },
-  {
-    id: 'onTimePct',
-    header: t('reports.col.onTimePct'),
-    cell: ({ row }) => `${row.original.onTimePct.toFixed(1)}%`,
-  },
+type SortKey = 'trip' | 'route' | 'serviceDate' | 'sampleCount' | 'meanAdherence' | 'onTimePct'
+type Tone = 'success' | 'warning' | 'error'
+const sortKey = ref<SortKey>('onTimePct')
+const sortAsc = ref(true) // worst first: that is what needs attention
+const search = ref('')
+const toneFilter = ref<Tone | null>(null)
+const PAGE = 50
+const shown = ref(PAGE)
+
+function tone(pct: number): Tone {
+  return pct >= 80 ? 'success' : pct >= 50 ? 'warning' : 'error'
+}
+
+function setSort(key: SortKey) {
+  if (sortKey.value === key) sortAsc.value = !sortAsc.value
+  else {
+    sortKey.value = key
+    sortAsc.value = key !== 'sampleCount'
+  }
+}
+function sortIcon(key: SortKey) {
+  if (sortKey.value !== key) return 'i-lucide-chevrons-up-down'
+  return sortAsc.value ? 'i-lucide-arrow-up' : 'i-lucide-arrow-down'
+}
+watch([search, toneFilter, sortKey, sortAsc, submitted], () => {
+  shown.value = PAGE
+})
+
+const toneCounts = computed(() => {
+  const c = { success: 0, warning: 0, error: 0 }
+  for (const r of adherence.value ?? []) c[tone(r.onTimePct)]++
+  return c
+})
+
+const filtered = computed<ReportRow[]>(() => {
+  const q = search.value.trim().toLowerCase()
+  const dir = sortAsc.value ? 1 : -1
+  return (adherence.value ?? [])
+    .filter((r) => (toneFilter.value ? tone(r.onTimePct) === toneFilter.value : true))
+    .filter((r) => !q || `${r.tripId} ${routeName(r.routeId)}`.toLowerCase().includes(q))
+    .sort((a, b) => {
+      switch (sortKey.value) {
+        case 'route':
+          return routeName(a.routeId).localeCompare(routeName(b.routeId), undefined, { numeric: true }) * dir
+        case 'serviceDate':
+          return a.serviceDate.localeCompare(b.serviceDate) * dir
+        case 'sampleCount':
+          return (a.sampleCount - b.sampleCount) * dir
+        case 'meanAdherence':
+          return (Math.abs(a.meanAdherenceSec) - Math.abs(b.meanAdherenceSec)) * dir
+        case 'onTimePct':
+          return (a.onTimePct - b.onTimePct) * dir
+        default:
+          return a.tripId.localeCompare(b.tripId, undefined, { numeric: true }) * dir
+      }
+    })
+})
+const rows = computed(() => filtered.value.slice(0, shown.value))
+
+const totals = computed(() => {
+  const all = adherence.value ?? []
+  const n = all.reduce((acc, r) => acc + r.sampleCount, 0)
+  return {
+    trips: all.length,
+    samples: n,
+    onTimePct: n ? all.reduce((acc, r) => acc + r.onTimePct * r.sampleCount, 0) / n : 0,
+    meanSec: n ? all.reduce((acc, r) => acc + r.meanAdherenceSec * r.sampleCount, 0) / n : 0,
+  }
+})
+
+function tripLink(r: ReportRow) {
+  return {
+    path: feedPath('/reports/adherence-trip'),
+    query: {
+      routeId: r.routeId,
+      tripId: r.tripId,
+      startDate: submitted.value?.startDate,
+      endDate: submitted.value?.endDate,
+    },
+  }
+}
+
+function badgeStyle(routeId: string) {
+  const route = routeById.value.get(routeId)
+  return route?.routeColor
+    ? { background: `#${route.routeColor}`, color: `#${route.routeTextColor || 'ffffff'}` }
+    : undefined
+}
+
+const toneChips = computed(() => [
+  { key: 'error' as const, label: t('reports.trips.poor'), dot: 'bg-error' },
+  { key: 'warning' as const, label: t('reports.trips.fair'), dot: 'bg-warning' },
+  { key: 'success' as const, label: t('reports.trips.good'), dot: 'bg-success' },
 ])
 </script>
 
+<!-- i18n-keys: reports.col.sampleCount -->
 <template>
   <AppPage
     :title="$t('reports.trips.title')"
@@ -206,13 +294,122 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
           :description="adherenceError.message"
           class="m-4"
         />
-        <div v-else-if="adherenceLoading && !rows.length" class="flex flex-col gap-2 p-4">
+        <div v-else-if="adherenceLoading && !adherence" class="flex flex-col gap-2 p-4">
           <USkeleton v-for="i in 8" :key="i" class="h-10 w-full" />
         </div>
-        <p v-else-if="!rows.length" class="p-4 text-sm text-muted">
+        <p v-else-if="!adherence?.length" class="p-4 text-sm text-muted">
           {{ $t('reports.routes.empty') }}
         </p>
-        <UTable v-else :data="rows" :columns="columns" />
+        <div v-else class="flex flex-col gap-5 p-4 sm:p-5">
+          <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="trip-kpis">
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.col.onTimePct') }}</dt>
+              <dd
+                class="text-3xl font-semibold tabular-nums"
+                :class="{ 'text-success': tone(totals.onTimePct) === 'success', 'text-warning': tone(totals.onTimePct) === 'warning', 'text-error': tone(totals.onTimePct) === 'error' }"
+              >{{ totals.onTimePct.toFixed(1) }}%</dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.col.meanAdherence') }}</dt>
+              <dd class="text-3xl font-semibold tabular-nums">{{ formatAdherence(Math.round(totals.meanSec), $t) }}</dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.route.trips') }}</dt>
+              <dd class="text-3xl font-semibold tabular-nums">{{ totals.trips }}</dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.route.passages') }}</dt>
+              <dd class="text-3xl font-semibold tabular-nums">{{ totals.samples }}</dd>
+            </div>
+          </dl>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <UInput
+                v-model="search"
+                icon="i-lucide-search"
+                :placeholder="$t('reports.trips.search')"
+                class="w-full sm:w-72"
+                data-testid="trips-search"
+              />
+              <UButton
+                v-for="chip in toneChips"
+                :key="chip.key"
+                size="sm"
+                :variant="toneFilter === chip.key ? 'solid' : 'outline'"
+                color="neutral"
+                :data-testid="`tone-${chip.key}`"
+                @click="toneFilter = toneFilter === chip.key ? null : chip.key"
+              >
+                <span class="size-2 rounded-full" :class="chip.dot" />
+                {{ chip.label }} · {{ toneCounts[chip.key] }}
+              </UButton>
+            </div>
+            <p class="text-sm text-muted">{{ filtered.length }} / {{ adherence.length }} {{ $t('reports.route.trips').toLowerCase() }}</p>
+          </div>
+
+          <p v-if="!filtered.length" class="text-sm text-muted">{{ $t('reports.trips.noMatch') }}</p>
+          <template v-else>
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-default text-left text-muted">
+                  <th
+                    v-for="col in ([['trip', 'explore.col.trip'], ['route', 'explore.col.route'], ['serviceDate', 'reports.col.serviceDate'], ['onTimePct', 'reports.col.onTimePct'], ['meanAdherence', 'reports.col.meanAdherence'], ['sampleCount', 'reports.col.sampleCount']] as const)"
+                    :key="col[0]"
+                    class="py-2"
+                    :class="col[0] === 'onTimePct' ? 'w-1/3' : col[0] === 'meanAdherence' || col[0] === 'sampleCount' ? 'text-right' : ''"
+                  >
+                    <button type="button" class="inline-flex items-center gap-1 hover:text-default" @click="setSort(col[0])">
+                      {{ $t(col[1]) }}<UIcon :name="sortIcon(col[0])" class="size-3.5" :class="sortKey === col[0] ? 'text-primary' : 'opacity-40'" />
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="r in rows"
+                  :key="`${r.tripId}|${r.serviceDate}`"
+                  class="cursor-pointer border-b border-default transition-colors hover:bg-elevated/40"
+                  @click="navigateTo(tripLink(r))"
+                >
+                  <td class="py-2">
+                    <NuxtLink :to="tripLink(r)" class="font-medium text-primary hover:underline" @click.stop>{{ r.tripId }}</NuxtLink>
+                  </td>
+                  <td class="py-2">
+                    <UBadge
+                      :color="badgeStyle(r.routeId) ? undefined : 'primary'"
+                      :variant="badgeStyle(r.routeId) ? 'solid' : 'subtle'"
+                      :style="badgeStyle(r.routeId)"
+                      class="min-w-10 justify-center font-semibold"
+                    >{{ routeName(r.routeId) }}</UBadge>
+                  </td>
+                  <td class="py-2 tabular-nums text-muted">{{ r.serviceDate }}</td>
+                  <td class="py-2 pr-6">
+                    <div class="flex items-center gap-3">
+                      <div class="h-2 flex-1 overflow-hidden rounded-full bg-elevated">
+                        <div
+                          class="h-full rounded-full"
+                          :class="{ 'bg-success': tone(r.onTimePct) === 'success', 'bg-warning': tone(r.onTimePct) === 'warning', 'bg-error': tone(r.onTimePct) === 'error' }"
+                          :style="{ width: `${Math.max(2, r.onTimePct)}%` }"
+                        />
+                      </div>
+                      <span class="w-14 text-right font-semibold tabular-nums">{{ r.onTimePct.toFixed(1) }}%</span>
+                    </div>
+                  </td>
+                  <td class="py-2 text-right tabular-nums" :class="Math.abs(r.meanAdherenceSec) > 180 ? 'font-semibold text-warning' : ''">
+                    {{ formatAdherence(Math.round(r.meanAdherenceSec), $t) }}
+                  </td>
+                  <td class="py-2 text-right tabular-nums text-muted">{{ r.sampleCount }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div v-if="filtered.length > rows.length" class="flex justify-center">
+              <UButton variant="outline" color="neutral" data-testid="show-more" @click="shown += PAGE">
+                {{ $t('reports.trips.showMore', { n: filtered.length - rows.length }) }}
+              </UButton>
+            </div>
+          </template>
+        </div>
       </section>
     </div>
   </AppPage>

@@ -823,13 +823,8 @@
       "scheduledTime": "Ora programată",
       "observedTime": "Ora observată",
       "arrival": "Sosire",
-      "departure": "Plecare",
       "schedule": "Orar",
-      "passengerCount": "Număr de pasageri",
-      "change": "Modificare",
-      "busFilling": "Încărcarea autobuzului",
       "occupancyStatus": "Stare de ocupare",
-      "stopWithId": "{name}, ID: {id}",
       "location": "Locație",
       "processingTime": "Ora procesării",
       "source": "Sursă",
@@ -843,21 +838,67 @@
     "routes": {
       "title": "Punctualitate pentru toate liniile",
       "description": "Punctualitatea medie și ponderea sosirilor la timp pe linie, într-o perioadă calendaristică",
-      "empty": "Nu există date de punctualitate pentru această perioadă."
+      "empty": "Nu există date de punctualitate pentru această perioadă.",
+      "networkOnTime": "La timp, pe rețea",
+      "routesCount": "Rute",
+      "passages": "treceri",
+      "needsAttention": "Necesită atenție",
+      "search": "Caută rute",
+      "noMatch": "Nicio rută nu se potrivește căutării."
     },
     "trips": {
       "title": "Raport de punctualitate pentru toate cursele",
-      "description": "Punctualitatea medie și ponderea sosirilor la timp pe cursă, opțional filtrate după linie"
+      "description": "Punctualitatea medie și ponderea sosirilor la timp pe cursă, opțional filtrate după linie",
+      "poor": "Slab",
+      "fair": "Mediu",
+      "good": "Bun",
+      "search": "Caută trip sau rută",
+      "noMatch": "Niciun trip nu se potrivește filtrelor.",
+      "showMore": "Arată mai multe ({n} rămase)"
     },
     "route": {
       "title": "Punctualitate pentru o linie",
       "description": "Punctualitate pe stații pentru fiecare cursă a unei linii, într-o perioadă calendaristică",
-      "empty": "Nu există date de punctualitate pentru această linie și această perioadă."
+      "empty": "Nu există date de punctualitate pentru această linie și această perioadă.",
+      "early": "Prea devreme",
+      "onTime": "La timp",
+      "late": "Întârziat",
+      "fromTime": "De la ora",
+      "toTime": "Până la ora",
+      "allowedEarly": "Devreme permis (min)",
+      "allowedLate": "Întârziere permisă (min)",
+      "viewTable": "Tabel",
+      "viewChart": "Grafic",
+      "pdf": "Export PDF",
+      "direction": "Direcția {n}",
+      "csv": {
+        "button": "Descarcă CSV",
+        "direction": "Direcția",
+        "seq": "#",
+        "stopId": "ID stop",
+        "stopName": "Nume stop"
+      },
+      "idPrefix": "Cod:",
+      "allRoutes": "Toate rutele",
+      "block": "Bloc",
+      "blocks": "Blocuri",
+      "trips": "Trip-uri",
+      "noBlock": "(fără bloc)",
+      "stops": "Stopuri",
+      "passages": "Treceri observate",
+      "distribution": "Distribuție",
+      "thresholdsNote": "La timp = cel mult {early} min devreme sau {late} min întârziere",
+      "stopsCount": "stopuri",
+      "onlyDeviations": "Doar stopurile cu abateri"
     },
     "trip": {
       "title": "Punctualitate pentru o cursă",
       "description": "Punctualitate pe stații pentru o cursă, în toate datele de serviciu dintr-o perioadă calendaristică",
-      "empty": "Nu există date de punctualitate pentru această cursă și această perioadă."
+      "empty": "Nu există date de punctualitate pentru această cursă și această perioadă.",
+      "observedStops": "Stopuri observate",
+      "maxLate": "Întârziere max.",
+      "maxEarly": "Devreme max.",
+      "profile": "Abaterea de-a lungul trip-ului (sus = întârziat, jos = devreme)"
     },
     "stop": {
       "title": "Punctualitate pentru o stație",

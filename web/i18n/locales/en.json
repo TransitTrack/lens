@@ -823,13 +823,8 @@
       "scheduledTime": "Scheduled time",
       "observedTime": "Observed time",
       "arrival": "Arrival",
-      "departure": "Departure",
       "schedule": "Schedule",
-      "passengerCount": "Passenger count",
-      "change": "Change",
-      "busFilling": "Bus filling",
       "occupancyStatus": "Occupancy Status",
-      "stopWithId": "{name}, Id: {id}",
       "location": "Location",
       "processingTime": "Processing time",
       "source": "Source",
@@ -843,21 +838,67 @@
     "routes": {
       "title": "Schedule Adherence for all Routes",
       "description": "Mean adherence and on-time rate per route over a date range",
-      "empty": "No schedule adherence data for this date range."
+      "empty": "No schedule adherence data for this date range.",
+      "networkOnTime": "Network on-time",
+      "routesCount": "Routes",
+      "passages": "passages",
+      "needsAttention": "Needs attention",
+      "search": "Search routes",
+      "noMatch": "No route matches your search."
     },
     "trips": {
       "title": "Schedule Adherence Report for all Trips",
-      "description": "Mean adherence and on-time rate per trip, optionally filtered by route"
+      "description": "Mean adherence and on-time rate per trip, optionally filtered by route",
+      "poor": "Poor",
+      "fair": "Fair",
+      "good": "Good",
+      "search": "Search trip or route",
+      "noMatch": "No trip matches the filters.",
+      "showMore": "Show more ({n} left)"
     },
     "route": {
       "title": "Schedule Adherence for a Route",
       "description": "Per-stop adherence for every trip on a route over a date range",
-      "empty": "No schedule adherence data for this route and date range."
+      "empty": "No schedule adherence data for this route and date range.",
+      "early": "Too fast",
+      "onTime": "On-time",
+      "late": "Late",
+      "fromTime": "From time",
+      "toTime": "To time",
+      "allowedEarly": "Allowable early (min)",
+      "allowedLate": "Allowable late (min)",
+      "viewTable": "Table",
+      "viewChart": "Chart",
+      "pdf": "PDF",
+      "direction": "Direction {n}",
+      "csv": {
+        "button": "Download CSV",
+        "direction": "Direction",
+        "seq": "#",
+        "stopId": "Stop ID",
+        "stopName": "Stop name"
+      },
+      "idPrefix": "ID:",
+      "allRoutes": "All routes",
+      "block": "Block",
+      "blocks": "Blocks",
+      "trips": "Trips",
+      "noBlock": "(no block)",
+      "stops": "Stops",
+      "passages": "Observed passages",
+      "distribution": "Distribution",
+      "thresholdsNote": "On time = up to {early} min early or {late} min late",
+      "stopsCount": "stops",
+      "onlyDeviations": "Only stops with deviations"
     },
     "trip": {
       "title": "Schedule Adherence for a Trip",
       "description": "Per-stop adherence for one trip across every service date in a date range",
-      "empty": "No schedule adherence data for this trip and date range."
+      "empty": "No schedule adherence data for this trip and date range.",
+      "observedStops": "Observed stops",
+      "maxLate": "Max late",
+      "maxEarly": "Max early",
+      "profile": "Deviation along the trip (up = late, down = early)"
     },
     "stop": {
       "title": "Schedule Adherence for a Stop",

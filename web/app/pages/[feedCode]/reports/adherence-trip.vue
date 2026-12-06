@@ -3,13 +3,13 @@ import { useQuery } from '@pinia/colada'
 import { tripAdherenceQuery } from '~/composables/api/queries/avl'
 import { routesQuery, tripsQuery } from '~/composables/api/queries/gtfs'
 import type { StopPassage, Trip } from '~/api'
-import { h } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
 import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
 import { useFeeds } from '~/composables/useFeeds'
-import { adherenceBadge, signedAdherence } from '~/utils/adherence'
+import AdherenceProfile from '~/components/charts/AdherenceProfile.vue'
+import { adherenceBadge, formatAdherence, signedAdherence } from '~/utils/adherence'
+import { DEFAULT_THRESHOLDS, classifyAdherence } from '~/utils/routeAdherenceReport'
 import { isValidAdherenceRange } from '~/utils/adherenceReport'
 import { occupancyLabel } from '~/utils/vehicleTelemetry'
 import { formatHm } from '~/utils/tripFilters'
@@ -99,11 +99,20 @@ const { data: trips, isLoading: tripsLoading } = useQuery(() => ({
   enabled: !!selectedFeedCode.value && !!filters.routeId,
 }))
 
+// Narrows the trip list to one direction; `null` = both. Not part of the submitted report.
+const directionFilter = ref<number | null>(null)
+const directionItems = computed(() => [
+  { label: t('explore.trips.bothDirections'), value: null },
+  { label: t('reports.route.direction', { n: 0 }), value: 0 },
+  { label: t('reports.route.direction', { n: 1 }), value: 1 },
+])
+
 const tripItems = computed(() =>
   [...(trips.value ?? [])]
+    .filter((trip: Trip) => directionFilter.value == null || (trip.directionId ?? 0) === directionFilter.value)
     .sort((a: Trip, b: Trip) => (a.startTimeSec ?? Infinity) - (b.startTimeSec ?? Infinity))
     .map((trip: Trip) => ({
-      label: `${trip.tripHeadsign ?? trip.tripShortName ?? trip.tripId}${trip.startTimeSec != null ? ` (${formatHm(trip.startTimeSec)})` : ''}`,
+      label: `${trip.tripId}${trip.startTimeSec != null ? ` (${formatHm(trip.startTimeSec)})` : ''}`,
       value: trip.tripId,
     })),
 )
@@ -154,6 +163,8 @@ const rows = computed<ReportRow[]>(() =>
   }),
 )
 
+const TH = DEFAULT_THRESHOLDS
+
 function adherenceTextClass(sec: number | null): string {
   switch (adherenceBadge(sec, t).color) {
     case 'error':
@@ -167,100 +178,58 @@ function adherenceTextClass(sec: number | null): string {
   }
 }
 
-// Passenger count, Change and Bus filling aren't tracked anywhere in this
-// system (no GTFS-RT vehicle occupancy_percentage/passenger-count support),
-// and Departure is likewise unavailable - AVL pings carry one timestamp per
-// ping, not a separate arrival/departure pair. These columns always render
-// this placeholder rather than being silently omitted.
-const NOT_TRACKED = computed(() => t('reports.notAvailable'))
+interface DayGroup {
+  date: string
+  rows: ReportRow[]
+  vehicles: string[]
+  direction: number | null
+  observed: number
+  onTimePct: number
+  meanSec: number
+  maxLateSec: number
+  maxEarlySec: number
+}
 
-const columns = computed<TableColumn<ReportRow>[]>(() => [
-  {
-    id: 'number',
-    header: '#',
-    cell: ({ row }) => row.index + 1,
-  },
-  // Not part of the reference layout, but kept: this report spans a date
-  // *range*, so without it rows from different service dates would be
-  // indistinguishable.
-  { accessorKey: 'serviceDate', header: t('reports.col.serviceDate') },
-  {
-    accessorKey: 'vehicleId',
-    header: t('vehicles.field.vehicle'),
-    cell: ({ row }) => h('strong', { class: 'font-medium' }, row.original.vehicleId),
-  },
-  {
-    accessorKey: 'stopId',
-    header: t('explore.col.stop'),
-    cell: ({ row }) =>
-      row.original.stopName
-        ? t('reports.col.stopWithId', { name: row.original.stopName, id: row.original.stopId })
-        : row.original.stopId,
-  },
-  {
-    accessorKey: 'observedSec',
-    header: t('reports.col.arrival'),
-    cell: ({ row }) => formatHm(row.original.observedSec),
-  },
-  {
-    id: 'departure',
-    header: t('reports.col.departure'),
-    cell: () => NOT_TRACKED.value,
-  },
-  {
-    accessorKey: 'scheduledSec',
-    header: t('reports.col.schedule'),
-    cell: ({ row }) => formatHm(row.original.scheduledSec),
-  },
-  {
-    id: 'deviation',
-    header: t('vehicles.avl.column.deviation'),
-    cell: ({ row }) => {
-      // Here, `null` means "this stop was scheduled but never observed in the AVL data" (a
-      // reporting gap), not "not on a scheduled trip" - `adherenceBadge`'s live-tracking
-      // "Unscheduled" label would be misleading next to a real Scheduled-time value.
-      const sec = row.original.adherenceSec
-      if (sec == null) {
-        return h('span', { class: 'text-muted' }, t('reports.adherence.notObserved'))
-      }
-      return h(
-        'span',
-        {
-          class: [
-            'rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-current/10',
-            adherenceTextClass(sec),
-          ],
-        },
-        signedAdherence(sec),
-      )
-    },
-  },
-  {
-    accessorKey: 'direction',
-    header: t('vehicles.detail.fact.direction'),
-    cell: ({ row }) => row.original.direction ?? '—',
-  },
-  {
-    id: 'passengerCount',
-    header: t('reports.col.passengerCount'),
-    cell: () => NOT_TRACKED.value,
-  },
-  {
-    id: 'change',
-    header: t('reports.col.change'),
-    cell: () => NOT_TRACKED.value,
-  },
-  {
-    id: 'busFilling',
-    header: t('reports.col.busFilling'),
-    cell: () => NOT_TRACKED.value,
-  },
-  {
-    accessorKey: 'occupancyStatus',
-    header: t('reports.col.occupancyStatus'),
-    cell: ({ row }) => row.original.occupancyStatus ? occupancyLabel(row.original.occupancyStatus, t) : '—',
-  },
-])
+function summarize(date: string, list: ReportRow[]): DayGroup {
+  const seen = list.filter((r) => r.adherenceSec != null)
+  const secs = seen.map((r) => r.adherenceSec as number)
+  return {
+    date,
+    rows: list,
+    vehicles: [...new Set(list.map((r) => r.vehicleId))],
+    direction: list[0]?.direction ?? null,
+    observed: seen.length,
+    onTimePct: secs.length ? (secs.filter((x) => classifyAdherence(x, TH) === 'onTime').length / secs.length) * 100 : 0,
+    meanSec: secs.length ? secs.reduce((a, c) => a + c, 0) / secs.length : 0,
+    maxLateSec: Math.max(0, ...secs),
+    maxEarlySec: Math.max(0, ...secs.map((x) => -x)),
+  }
+}
+
+const days = computed<DayGroup[]>(() => {
+  const by = new Map<string, ReportRow[]>()
+  for (const r of rows.value) by.set(r.serviceDate, [...(by.get(r.serviceDate) ?? []), r])
+  return [...by.entries()].map(([date, list]) => summarize(date, list))
+})
+const total = computed(() => summarize('', rows.value))
+const hasOccupancy = computed(() => rows.value.some((r) => r.occupancyStatus))
+
+const submittedRoute = computed(() => routes.value?.find((r) => r.routeId === submitted.value?.routeId))
+const routeStyle = computed(() =>
+  submittedRoute.value?.routeColor
+    ? { background: `#${submittedRoute.value.routeColor}`, color: `#${submittedRoute.value.routeTextColor || 'ffffff'}` }
+    : undefined,
+)
+const dateLabel = computed(() =>
+  submitted.value
+    ? submitted.value.startDate === submitted.value.endDate
+      ? submitted.value.startDate
+      : `${submitted.value.startDate} – ${submitted.value.endDate}`
+    : '',
+)
+const onTimeTone = computed(() =>
+  total.value.onTimePct >= 80 ? 'text-success' : total.value.onTimePct >= 50 ? 'text-warning' : 'text-error',
+)
 </script>
 
 <template>
@@ -301,7 +270,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
 
             <div
               v-else
-              class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_minmax(16rem,1fr)_auto_auto] md:items-end"
+              class="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_minmax(14rem,1fr)_auto_auto] md:items-end"
             >
               <label class="grid gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.route') }}
@@ -313,6 +282,19 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
                   searchable
                   :placeholder="$t('reports.filters.selectRoute')"
                   icon="i-lucide-route"
+                />
+              </label>
+              <label class="grid gap-1 text-sm font-medium text-muted">
+                {{ $t('reports.route.csv.direction') }}
+                <USelectMenu
+                  v-model="directionFilter"
+                  data-testid="report-direction"
+                  :items="directionItems"
+                  value-key="value"
+                  :search-input="false"
+                  :disabled="!filters.routeId"
+                  icon="i-lucide-arrow-left-right"
+                  @update:model-value="filters.tripId = null"
                 />
               </label>
               <label class="grid gap-1 text-sm font-medium text-muted">
@@ -373,13 +355,113 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
           :description="adherenceError.message"
           class="m-4"
         />
-        <div v-else-if="adherenceLoading && !rows.length" class="flex flex-col gap-2 p-4">
+        <div v-else-if="adherenceLoading && !adherence" class="flex flex-col gap-2 p-4">
           <USkeleton v-for="i in 8" :key="i" class="h-10 w-full" />
         </div>
         <p v-else-if="!rows.length" class="p-4 text-sm text-muted">
           {{ $t('reports.trip.empty') }}
         </p>
-        <UTable v-else :data="rows" :columns="columns" />
+        <div v-else class="flex flex-col gap-5 p-4 sm:p-5">
+          <header class="flex flex-wrap items-center gap-3">
+            <UBadge
+              v-if="submittedRoute"
+              size="lg"
+              :color="routeStyle ? undefined : 'primary'"
+              :variant="routeStyle ? 'solid' : 'subtle'"
+              :style="routeStyle"
+              class="font-semibold"
+            >{{ submittedRoute.routeShortName ?? submittedRoute.routeId }}</UBadge>
+            <h2 class="text-lg font-semibold leading-tight">{{ submitted?.tripId }}</h2>
+            <span v-if="submittedRoute?.routeLongName" class="text-sm text-muted">{{ submittedRoute.routeLongName }}</span>
+            <span class="ml-auto text-sm text-muted">
+              {{ dateLabel }} · {{ $t('reports.route.thresholdsNote', { early: TH.earlySec / 60, late: TH.lateSec / 60 }) }}
+            </span>
+          </header>
+
+          <dl class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-testid="trip-kpis">
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.col.onTimePct') }}</dt>
+              <dd class="text-2xl font-semibold tabular-nums" :class="onTimeTone">{{ total.onTimePct.toFixed(1) }}%</dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.col.meanAdherence') }}</dt>
+              <dd class="text-2xl font-semibold tabular-nums">{{ formatAdherence(Math.round(total.meanSec), $t) }}</dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="text-xs text-muted">{{ $t('reports.trip.observedStops') }}</dt>
+              <dd class="text-2xl font-semibold tabular-nums">{{ total.observed }}<span class="text-base text-dimmed"> / {{ rows.length }}</span></dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="flex items-center gap-1.5 text-xs text-muted"><span class="size-2 rounded-full bg-warning" />{{ $t('reports.trip.maxLate') }}</dt>
+              <dd class="text-2xl font-semibold tabular-nums">{{ total.maxLateSec > 0 ? signedAdherence(total.maxLateSec) : '—' }}</dd>
+            </div>
+            <div class="rounded-lg border border-default bg-elevated/30 p-3">
+              <dt class="flex items-center gap-1.5 text-xs text-muted"><span class="size-2 rounded-full bg-error" />{{ $t('reports.trip.maxEarly') }}</dt>
+              <dd class="text-2xl font-semibold tabular-nums">{{ total.maxEarlySec > 0 ? signedAdherence(-total.maxEarlySec) : '—' }}</dd>
+            </div>
+          </dl>
+
+          <section v-for="day in days" :key="day.date" class="flex flex-col gap-3" :data-testid="`day-${day.date}`">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-default pb-2">
+              <h3 class="text-base font-semibold">{{ day.date }}</h3>
+              <span class="flex items-center gap-1.5 text-sm text-muted">
+                <UIcon name="i-lucide-bus" class="size-4" />{{ day.vehicles.join(', ') }}
+              </span>
+              <span v-if="day.direction != null" class="text-sm text-muted">{{ $t('reports.route.direction', { n: day.direction }) }}</span>
+              <span class="ml-auto text-sm tabular-nums text-muted">
+                {{ day.observed }} / {{ day.rows.length }} {{ $t('reports.route.stopsCount') }} · {{ day.onTimePct.toFixed(0) }}%
+              </span>
+            </div>
+
+            <div class="print:hidden">
+              <p class="mb-1 text-xs text-dimmed">{{ $t('reports.trip.profile') }}</p>
+              <AdherenceProfile
+                :points="day.rows.map((r) => ({ label: r.stopName ?? r.stopId, sec: r.adherenceSec ?? null }))"
+                :early-sec="TH.earlySec"
+                :late-sec="TH.lateSec"
+              />
+            </div>
+
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-default text-left text-muted">
+                  <th class="w-8 py-1.5">#</th>
+                  <th class="py-1.5">{{ $t('explore.col.stop') }}</th>
+                  <th v-if="day.vehicles.length > 1" class="py-1.5">{{ $t('vehicles.field.vehicle') }}</th>
+                  <th class="py-1.5 text-right">{{ $t('reports.col.schedule') }}</th>
+                  <th class="py-1.5 text-right">{{ $t('reports.col.arrival') }}</th>
+                  <th class="py-1.5 text-right">{{ $t('vehicles.avl.column.deviation') }}</th>
+                  <th v-if="hasOccupancy" class="py-1.5">{{ $t('reports.col.occupancyStatus') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(r, i) in day.rows"
+                  :key="`${r.serviceDate}-${r.stopPathIndex}-${r.vehicleId}`"
+                  class="border-b border-default"
+                  :class="r.adherenceSec == null ? 'text-dimmed' : ''"
+                >
+                  <td class="py-1.5 tabular-nums text-muted">{{ i + 1 }}</td>
+                  <td class="py-1.5">
+                    {{ r.stopName ?? r.stopId }}<span class="ml-2 text-xs text-dimmed">{{ $t('reports.route.idPrefix') }} {{ r.stopId }}</span>
+                  </td>
+                  <td v-if="day.vehicles.length > 1" class="py-1.5">{{ r.vehicleId }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.scheduledSec) }}</td>
+                  <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.observedSec) }}</td>
+                  <td class="py-1.5 text-right">
+                    <span v-if="r.adherenceSec == null" class="text-xs">{{ $t('reports.adherence.notObserved') }}</span>
+                    <span
+                      v-else
+                      class="rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-current/10"
+                      :class="adherenceTextClass(r.adherenceSec)"
+                    >{{ signedAdherence(r.adherenceSec) }}</span>
+                  </td>
+                  <td v-if="hasOccupancy" class="py-1.5">{{ r.occupancyStatus ? occupancyLabel(r.occupancyStatus, $t) : '—' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+        </div>
       </section>
     </div>
   </AppPage>

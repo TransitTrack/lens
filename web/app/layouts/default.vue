@@ -177,14 +177,14 @@ const REPORTS: NavLeaf[] = [
     path: '/reports/avl',
   },
   {
-    labelKey: 'nav.adherenceByRoute',
-    icon: 'i-lucide-route',
-    path: '/reports/adherence-route',
-  },
-  {
     labelKey: 'nav.routeAdherenceSummary',
     icon: 'i-lucide-list-tree',
     path: '/reports/adherence-routes',
+  },
+  {
+    labelKey: 'nav.adherenceByRoute',
+    icon: 'i-lucide-route',
+    path: '/reports/adherence-route',
   },
   {
     labelKey: 'nav.adherenceByTrip',

@@ -823,13 +823,8 @@
       "scheduledTime": "Heure prévue",
       "observedTime": "Heure observée",
       "arrival": "Arrivée",
-      "departure": "Départ",
       "schedule": "Horaire",
-      "passengerCount": "Nombre de passagers",
-      "change": "Variation",
-      "busFilling": "Remplissage du bus",
       "occupancyStatus": "Statut d'occupation",
-      "stopWithId": "{name}, ID : {id}",
       "location": "Position",
       "processingTime": "Heure de traitement",
       "source": "Source",
@@ -843,21 +838,67 @@
     "routes": {
       "title": "Respect de l'horaire pour toutes les lignes",
       "description": "Respect moyen de l'horaire et taux de ponctualité par ligne sur une période",
-      "empty": "Aucune donnée de respect de l'horaire pour cette période."
+      "empty": "Aucune donnée de respect de l'horaire pour cette période.",
+      "networkOnTime": "Ponctualité du réseau",
+      "routesCount": "Lignes",
+      "passages": "passages relevés",
+      "needsAttention": "À surveiller",
+      "search": "Rechercher une ligne",
+      "noMatch": "Aucune ligne ne correspond à la recherche."
     },
     "trips": {
       "title": "Rapport de respect de l'horaire pour tous les voyages",
-      "description": "Respect moyen de l'horaire et taux de ponctualité par voyage, filtrables par ligne"
+      "description": "Respect moyen de l'horaire et taux de ponctualité par voyage, filtrables par ligne",
+      "poor": "Faible",
+      "fair": "Moyen",
+      "good": "Bon",
+      "search": "Rechercher un voyage ou une ligne",
+      "noMatch": "Aucun voyage ne correspond aux filtres.",
+      "showMore": "Afficher plus ({n} restants)"
     },
     "route": {
       "title": "Respect de l'horaire pour une ligne",
       "description": "Respect de l'horaire à chaque arrêt pour chaque voyage d'une ligne sur une période",
-      "empty": "Aucune donnée de respect de l'horaire pour cette ligne et cette période."
+      "empty": "Aucune donnée de respect de l'horaire pour cette ligne et cette période.",
+      "early": "Trop tôt",
+      "onTime": "À l’heure",
+      "late": "En retard",
+      "fromTime": "De",
+      "toTime": "À",
+      "allowedEarly": "Avance tolérée (min)",
+      "allowedLate": "Retard toléré (min)",
+      "viewTable": "Tableau",
+      "viewChart": "Graphique",
+      "pdf": "Exporter en PDF",
+      "direction": "Direction {n}",
+      "csv": {
+        "button": "Télécharger CSV",
+        "direction": "Direction",
+        "seq": "#",
+        "stopId": "ID arrêt",
+        "stopName": "Nom de l’arrêt"
+      },
+      "idPrefix": "Code :",
+      "allRoutes": "Toutes les lignes",
+      "block": "Bloc",
+      "blocks": "Blocs",
+      "trips": "Voyages",
+      "noBlock": "(sans bloc)",
+      "stops": "Arrêts",
+      "passages": "Passages observés",
+      "distribution": "Répartition",
+      "thresholdsNote": "À l’heure = jusqu’à {early} min d’avance ou {late} min de retard",
+      "stopsCount": "arrêts",
+      "onlyDeviations": "Seulement les arrêts avec écarts"
     },
     "trip": {
       "title": "Respect de l'horaire pour un voyage",
       "description": "Respect de l'horaire à chaque arrêt pour un voyage, pour chaque date de service d'une période",
-      "empty": "Aucune donnée de respect de l'horaire pour ce voyage et cette période."
+      "empty": "Aucune donnée de respect de l'horaire pour ce voyage et cette période.",
+      "observedStops": "Arrêts observés",
+      "maxLate": "Retard max.",
+      "maxEarly": "Avance max.",
+      "profile": "Écart le long du voyage (haut = retard, bas = avance)"
     },
     "stop": {
       "title": "Respect de l'horaire pour un arrêt",
