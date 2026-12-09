@@ -18,22 +18,23 @@ import eu.transittrack.avl.ingest.AvlOccupancyStatus
  * interpolated at the vehicle's actual along-trip position at ping time, which may sit slightly
  * before or after this exact stop. Do not assume `observedSec - scheduledSec == adherenceSec`.
  *
- * [vehicleId] is the trip execution's primary vehicle (every passage of one trip execution shares
- * it, including rows where [observedSec] is `null`), [direction] is the trip's own
+ * [vehicleId] is the vehicle whose matches produced this passage's trip execution group (every
+ * passage of that group shares it, including rows where [observedSec] is `null`), [direction] is the trip's own
  * `directionId` (constant across every passage of one trip execution), and [occupancyStatus] is
  * read off the specific AVL report row that produced the observed passage (`null` whenever
  * [observedSec] is `null`, or if that report carried no occupancy field). [stopName] is read off
  * the matched trip's own revision's `Stop` row for [stopId] (`null` if that GTFS feed never gave
  * the stop a name, same as [eu.transittrack.gtfs.model.Stop.stopName] itself).
  *
- * **One vehicle per trip execution**: derivation emits at most one [StopPassage] per
- * `(tripId, serviceDate, stopPathIndex)`. When several vehicles were matched to the same trip
- * execution, only plausible matches (adherence within the live matcher's `match.maxEarlySec` /
- * `match.maxLateSec` bounds, or any match on a frequency-based or unscheduled trip) of the primary
- * vehicle are used: the one with the most plausible matches, then the most distinct
- * `stopPathIndex` values, then the smallest `vehicleId`. A trip execution with no plausible match
- * produces no passages. On a vehicle swap mid-trip, the stops served by the other vehicle stay
- * unobserved (`null`).
+ * **One vehicle per scheduled trip execution**: for a trip with a clock-time schedule, derivation
+ * emits at most one [StopPassage] per `(tripId, serviceDate, stopPathIndex)`. When several
+ * vehicles were matched to the same trip execution, only the plausible matches (adherence within
+ * the live matcher's `match.maxEarlySec` / `match.maxLateSec` bounds) of the primary vehicle are
+ * used: the one with the most plausible matches, then the most distinct `stopPathIndex` values,
+ * then the smallest `vehicleId`. A trip execution with no plausible match produces no passages. On
+ * a vehicle swap mid-trip, the stops served by the other vehicle stay unobserved (`null`).
+ * Frequency-based and unscheduled trips run several times a day, so they keep one set of passages
+ * per vehicle, with every match counted whatever its adherence.
  */
 data class StopPassage(
     val tripId: String,

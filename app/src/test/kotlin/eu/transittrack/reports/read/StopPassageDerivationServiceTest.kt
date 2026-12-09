@@ -95,6 +95,7 @@ import eu.transittrack.support.PostgresPerClassTest
  * - [countOverDistinctDate]: bus-many has more matches, bus-spread more distinct stops.
  * - [implausibleNotCountedDate]: bus-noisy has more matches, but only one of them plausible.
  * - [frequencyDate]: on frequency-based T5, bus-freq-a's matches are far off the clock schedule.
+ * - [frequencyRunsDate]: two vehicles each run frequency-based T5 once; both runs are real.
  */
 @SpringBootTest(
     classes = [eu.transittrack.Application::class],
@@ -145,6 +146,7 @@ class StopPassageDerivationServiceTest(
     private val countOverDistinctDate: LocalDate = LocalDate.of(2026, 9, 21)
     private val implausibleNotCountedDate: LocalDate = LocalDate.of(2026, 9, 22)
     private val frequencyDate: LocalDate = LocalDate.of(2026, 9, 23)
+    private val frequencyRunsDate: LocalDate = LocalDate.of(2026, 9, 24)
 
     @BeforeAll
     fun setup() {
@@ -443,7 +445,8 @@ class StopPassageDerivationServiceTest(
 
         // frequencyDate: T5 is frequency-based (frequencies.txt), so its clock schedule says
         // nothing about adherence and no match of it is implausible. bus-freq-a has 2 matches
-        // that would be implausible on a scheduled trip, bus-freq-b 1 plausible match.
+        // that would be implausible on a scheduled trip, bus-freq-b 1 plausible match; both are
+        // kept (frequency-based runs keep every vehicle).
         val t5 = trips.findByTripId(ctx.revisionId, "T5")!!
         check(t5.frequencyBased == true) { "fixture: T5 must be frequency-based" }
         insertMatch(
@@ -456,6 +459,21 @@ class StopPassageDerivationServiceTest(
         )
         insertMatch(
             "bus-freq-b", frequencyDate, ts(frequencyDate, 8, 2), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+
+        // frequencyRunsDate: T5 runs every 15 minutes, so bus-f2 (2 matches) and bus-f1 (1 match)
+        // each served a run of their own. Neither is a stray: both must be reported.
+        insertMatch(
+            "bus-f2", frequencyRunsDate, ts(frequencyRunsDate, 8, 0), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch(
+            "bus-f2", frequencyRunsDate, ts(frequencyRunsDate, 8, 5), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch(
+            "bus-f1", frequencyRunsDate, ts(frequencyRunsDate, 8, 15), 1, 30,
             tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
         )
     }
@@ -676,8 +694,18 @@ class StopPassageDerivationServiceTest(
     fun `frequency-based trips keep matches whatever their adherence`() {
         val passages = derivation.derive("g", frequencyDate, frequencyDate, tripId = "T5")
 
-        assertThat(passages.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-freq-a"))
-        assertThat(passages.single { it.stopPathIndex == 0 }.adherenceSec).isEqualTo(-6862)
+        val busA = passages.filter { it.vehicleId == "bus-freq-a" }
+        assertThat(busA.map { it.stopPathIndex }).isEqualTo(listOf(0, 1))
+        assertThat(busA.single { it.stopPathIndex == 0 }.adherenceSec).isEqualTo(-6862)
+    }
+
+    @Test
+    fun `frequency-based trip runs keep every vehicle`() {
+        val passages = derivation.derive("g", frequencyRunsDate, frequencyRunsDate, tripId = "T5")
+
+        assertThat(passages.map { it.vehicleId }.toSet()).isEqualTo(setOf("bus-f1", "bus-f2"))
+        assertThat(passages.single { it.vehicleId == "bus-f1" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(30)
+        assertThat(passages.single { it.vehicleId == "bus-f2" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(0)
     }
 
     @Test

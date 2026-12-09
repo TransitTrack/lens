@@ -55,9 +55,11 @@ private typealias VehicleRunKey = Triple<Long, LocalDate, String>
  * **One plausible vehicle per trip execution**: feeds without trip descriptors can briefly match a
  * stray vehicle to a trip, so a trip execution `(tripRowId, serviceDate)` may carry matches from
  * several vehicles. Only plausible matches are used ([isPlausible]: within the live matcher's own
- * `match.maxEarlySec`/`match.maxLateSec` bounds), and only the primary vehicle's ([primaryOf]):
- * most plausible matches, then most distinct `stopPathIndex` values, then the smallest
- * `vehicleId`. A trip execution with no plausible match produces no passages at all.
+ * `match.maxEarlySec`/`match.maxLateSec` bounds), and, for a trip with a clock-time schedule, only
+ * the primary vehicle's ([primaryOf]): most plausible matches, then most distinct `stopPathIndex`
+ * values, then the smallest `vehicleId`. A trip execution with no plausible match produces no
+ * passages at all. Frequency-based and unscheduled trips ([hasClockSchedule]) are exempt from both
+ * rules: they run several times a day, so every vehicle group is kept.
  *
  * Known Phase 1 limitations (not bugs - deliberately out of scope for this task):
  * - **Cross-midnight trips**: a trip execution is grouped by its *inferred* `serviceDate`
@@ -69,9 +71,10 @@ private typealias VehicleRunKey = Triple<Long, LocalDate, String>
  *   missing-data outcome, not a corrupted one, and deep overnight-trip handling is a non-goal of
  *   this phase.
  * - **Frequency-based trips**: a single `trip_row_id` that runs multiple times in a day (GTFS
- *   `frequencies.txt`) is not specially handled: all its runs on one service date are one trip
- *   execution, so only the primary vehicle's runs are reported (one vehicle per trip execution,
- *   above), and two runs by that vehicle collapse into one set of passages. Not addressed in
+ *   `frequencies.txt`) is only partly handled: it keeps one group per vehicle (exempt from the
+ *   one-vehicle rule above), which separates re-runs served by different vehicles, but two runs
+ *   of the same frequency-based trip by the *same* vehicle on the same day still collapse into one
+ *   group, and a stray vehicle briefly matched to such a trip is not dropped. Not addressed in
  *   Phase 1.
  * - **Revision drift (route/trip id resolution only)**: resolving a `routeId`/`tripId` filter to
  *   trip row ids (via [RevisionResolver]) still always uses the feed's *currently active*
@@ -171,8 +174,15 @@ class StopPassageDerivationService(
             .entries
             .groupBy { (key, _) -> key.first to key.second }
             .values
-            .map { primaryOf(it) }
-            .flatMap { (key, group) ->
+            .flatMap { groups ->
+                // Every group of one trip execution shares its trip.
+                val trip = groups
+                    .first()
+                    .value
+                    .first()
+                    .trip
+                if (hasClockSchedule(trip)) listOf(primaryOf(groups)) else groups
+            }.flatMap { (key, group) ->
                 val (tripRowId, serviceDate, vehicleId) = key
                 val trip = group.first().trip
                 val tripPatternId = trip.tripPatternId ?: return@flatMap emptyList()
@@ -296,14 +306,22 @@ class StopPassageDerivationService(
         match: VehicleMatch,
         trip: Trip,
     ): Boolean {
-        if (trip.frequencyBased == true || trip.noSchedule == true) return true
+        if (!hasClockSchedule(trip)) return true
         val adherence = match.scheduleAdherenceSec ?: return false
         return adherence >= -props.match.maxEarlySec && adherence <= props.match.maxLateSec
     }
 
     /**
-     * The primary vehicle's group among one trip execution's per-vehicle [groups] (all plausible
-     * matches): the most matches, then the most distinct `stopPathIndex` values, then the smallest
+     * Whether [trip] has a clock-time schedule: not frequency-based and not unscheduled. Only such a
+     * trip runs once per service date, so only its trip execution is reduced to one vehicle; a
+     * frequency-based or unscheduled trip legitimately runs several times a day, usually on
+     * different vehicles, and every one of those vehicle groups is kept.
+     */
+    private fun hasClockSchedule(trip: Trip): Boolean = trip.frequencyBased != true && trip.noSchedule != true
+
+    /**
+     * The primary vehicle's group among one scheduled trip execution's per-vehicle [groups] (all
+     * plausible matches): the most matches, then the most distinct `stopPathIndex` values, then the smallest
      * `vehicleId` (string order), so the choice never depends on row order.
      */
     private fun primaryOf(groups: List<Map.Entry<VehicleRunKey, List<ResolvedMatch>>>): Map.Entry<VehicleRunKey, List<ResolvedMatch>> =
