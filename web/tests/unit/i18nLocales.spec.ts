@@ -27,7 +27,7 @@ const forms = (s: string) => s.split('|').length
 
 // Values that legitimately stay identical to English. Anything made only of {placeholders},
 // digits and punctuation (e.g. "{label} · {count}") is exempt automatically; words must be listed.
-const INVARIANT_ALL = new Set(['GTFS', 'ID', 'URL', 'P90 / P95', 'S', 'gtfs {time}', '{km} km', '{stops} · {km} km', 'HH:MM', 'INFO'])
+const INVARIANT_ALL = new Set(['GTFS', 'ID', 'URL', 'P90 / P95', 'S', 'gtfs {time}', '{km} km', '{stops} · {km} km', 'HH:MM', 'INFO', 'OK', 'Protobuf', 'JSON'])
 const INVARIANT_BY_LOCALE: Record<string, Set<string>> = {
   // Polish shares these words with English.
   pl: new Set(['Operator', 'Status', 'Start']),

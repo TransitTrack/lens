@@ -1,6 +1,7 @@
 package eu.transittrack.gtfsrt
 
 import com.google.protobuf.TextFormat
+import com.google.protobuf.util.JsonFormat
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -23,33 +24,65 @@ import eu.transittrack.rest.generated.model.Problem
 class GtfsRtController(
     private val service: GtfsRtFeedService,
 ) {
+    /**
+     * `format`: absent (or `pb`) is the protobuf consumers poll; `text` (or `debug=true`) the protobuf text
+     * format and `json` the canonical protobuf JSON mapping, both built fresh for humans and the web app's
+     * GTFS-RT debugger.
+     */
     @GetMapping("/{feedCode}/trip-updates")
     fun tripUpdates(
         @PathVariable feedCode: String,
         @RequestParam(defaultValue = "false") debug: Boolean,
-    ): ResponseEntity<*> = feed(feedCode, GtfsRtKind.TRIP_UPDATES, debug)
+        @RequestParam(required = false) format: String?,
+    ): ResponseEntity<*> = feed(feedCode, GtfsRtKind.TRIP_UPDATES, debug, format)
 
     @GetMapping("/{feedCode}/vehicle-positions")
     fun vehiclePositions(
         @PathVariable feedCode: String,
         @RequestParam(defaultValue = "false") debug: Boolean,
-    ): ResponseEntity<*> = feed(feedCode, GtfsRtKind.VEHICLE_POSITIONS, debug)
+        @RequestParam(required = false) format: String?,
+    ): ResponseEntity<*> = feed(feedCode, GtfsRtKind.VEHICLE_POSITIONS, debug, format)
 
     private fun feed(
         feedCode: String,
         kind: GtfsRtKind,
         debug: Boolean,
+        format: String?,
     ): ResponseEntity<*> =
-        if (debug) {
-            ResponseEntity
-                .ok()
-                .contentType(MediaType.TEXT_PLAIN)
-                .body(TextFormat.printer().printToString(service.message(feedCode, kind)))
-        } else {
-            ResponseEntity
-                .ok()
-                .contentType(PROTOBUF)
-                .body(service.bytes(feedCode, kind))
+        when {
+            format == "json" -> {
+                ResponseEntity
+                    .ok()
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(JsonFormat.printer().print(service.message(feedCode, kind)))
+            }
+
+            debug || format == "text" -> {
+                ResponseEntity
+                    .ok()
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .body(TextFormat.printer().printToString(service.message(feedCode, kind)))
+            }
+
+            format == null || format == "pb" -> {
+                ResponseEntity
+                    .ok()
+                    .contentType(PROTOBUF)
+                    .body(service.bytes(feedCode, kind))
+            }
+
+            else -> {
+                ResponseEntity
+                    .badRequest()
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(
+                        Problem(
+                            title = "Bad Request",
+                            status = HttpStatus.BAD_REQUEST.value(),
+                            detail = "unknown format '$format': use pb, text or json",
+                        ),
+                    )
+            }
         }
 
     @ExceptionHandler(GtfsRtFeedNotFoundException::class)

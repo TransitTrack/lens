@@ -52,6 +52,43 @@ class GtfsRtControllerTest {
     }
 
     @Test
+    fun `json format is the protobuf JSON mapping of the fresh message`() {
+        whenever(service.message("f", GtfsRtKind.VEHICLE_POSITIONS)).thenReturn(message)
+        mvc
+            .perform(get("/gtfs-rt/f/vehicle-positions").param("format", "json"))
+            .andExpect(status().isOk)
+            .andExpect(content().contentTypeCompatibleWith("application/json"))
+            .andExpect(jsonPath("$.header.gtfsRealtimeVersion").value("2.0"))
+        verify(service).message("f", GtfsRtKind.VEHICLE_POSITIONS)
+    }
+
+    @Test
+    fun `text format matches debug`() {
+        whenever(service.message("f", GtfsRtKind.TRIP_UPDATES)).thenReturn(message)
+        mvc
+            .perform(get("/gtfs-rt/f/trip-updates").param("format", "text"))
+            .andExpect(status().isOk)
+            .andExpect(content().string(org.hamcrest.Matchers.containsString("gtfs_realtime_version: \"2.0\"")))
+    }
+
+    @Test
+    fun `unknown format is 400 problem`() {
+        mvc
+            .perform(get("/gtfs-rt/f/trip-updates").param("format", "xml"))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("xml")))
+    }
+
+    @Test
+    fun `json format errors are problems too`() {
+        whenever(service.message("f", GtfsRtKind.TRIP_UPDATES)).thenThrow(GtfsRtUnavailableException("not ready"))
+        mvc
+            .perform(get("/gtfs-rt/f/trip-updates").param("format", "json"))
+            .andExpect(status().isServiceUnavailable)
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("not ready")))
+    }
+
+    @Test
     fun `unknown feed is 404 problem`() {
         whenever(service.bytes("x", GtfsRtKind.TRIP_UPDATES)).thenThrow(GtfsRtFeedNotFoundException("no feed x"))
         mvc

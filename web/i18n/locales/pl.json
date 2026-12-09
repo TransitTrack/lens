@@ -61,7 +61,8 @@
     "preparingDataset": "Przygotowywanie pierwszego zestawu danych. Przeglądanie zostanie odblokowane, gdy będzie gotowy.",
     "loadingFeedStatus": "Ładowanie stanu źródła danych…",
     "blockAdherenceSummary": "Podsumowanie punktualności blokowej",
-    "adherenceByBlock": "Punktualność wg bloku"
+    "adherenceByBlock": "Punktualność wg bloku",
+    "gtfsRt": "Strumienie GTFS-RT"
   },
   "userMenu": {
     "language": "Język",
@@ -1309,5 +1310,59 @@
     "tripsFromTo": "Kursy (z→do)",
     "meanGap": "Średni odstęp (z→do)",
     "maxGap": "Maks. odstęp (z→do)"
+  },
+  "gtfsRt": {
+    "title": "Strumienie GTFS-RT",
+    "description": "Aktualizacje kursów i pozycje pojazdów publikowane przez to wdrożenie, dokładnie tak, jak otrzymują je odbiorcy",
+    "noRealtime": "publikacja GTFS-RT",
+    "tripUpdates": "Aktualizacje kursów",
+    "vehiclePositions": "Pozycje pojazdów",
+    "copyUrl": "Kopiuj adres strumienia",
+    "protobuf": "Protobuf",
+    "textFormat": "Format tekstowy",
+    "withheld": "Ten strumień jest wstrzymany",
+    "notPublished": "Dla tego źródła danych nie jest publikowany strumień GTFS-RT",
+    "loadError": "Nie udało się wczytać strumienia GTFS-RT",
+    "header": {
+      "built": "Zbudowano",
+      "entities": "Encje",
+      "withIssues": "Z problemami",
+      "version": "Wersja GTFS-RT",
+      "incrementality": "Przyrostowość"
+    },
+    "searchPlaceholder": "Szukaj kursu, linii lub pojazdu",
+    "onlyIssues": "Tylko z problemami",
+    "shown": "{shown} z {total}",
+    "empty": "W tym strumieniu nic teraz nie jest na żywo: komunikat zawiera tylko nagłówek.",
+    "ok": "OK",
+    "details": "Pokaż szczegóły",
+    "rawEntity": "Encja w opublikowanej postaci (JSON)",
+    "stopTimeUpdates": "Aktualizacje przystanków",
+    "col": {
+      "trip": "Kurs",
+      "route": "Linia",
+      "startDate": "Data rozpoczęcia",
+      "vehicle": "Pojazd",
+      "stops": "Przystanki",
+      "next": "Następny przystanek",
+      "timestamp": "Zaktualizowano",
+      "checks": "Kontrole",
+      "position": "Pozycja",
+      "speed": "Prędkość",
+      "stop": "Przystanek",
+      "sequence": "Kol.",
+      "arrival": "Przyjazd",
+      "departure": "Odjazd",
+      "relationship": "Relacja"
+    },
+    "issue": {
+      "stale": "Pozycja {age}",
+      "noTrip": "Brak ID kursu",
+      "noStopTimes": "Brak czasów przystanków",
+      "timesGoBack": "Czas cofa się na przystanku {seq}",
+      "departureBeforeArrival": "Odjazd przed przyjazdem na przystanku {seq}",
+      "sequenceNotIncreasing": "Kolejność przystanków nie rośnie przy {seq}",
+      "noPosition": "Brak pozycji"
+    }
   }
 }

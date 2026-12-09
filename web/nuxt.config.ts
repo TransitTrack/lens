@@ -113,6 +113,14 @@ export default defineNuxtConfig({
         target: process.env.NUXT_BACKEND_API_URL ?? 'http://localhost:8080/api',
         changeOrigin: true,
       },
+      // GTFS-RT feeds the backend publishes (outside /api/v1): read by Live service → GTFS-RT feeds, and
+      // their URLs work on the web host. Same backend as /api unless overridden.
+      '/gtfs-rt': {
+        target:
+          process.env.NUXT_BACKEND_GTFS_RT_URL ??
+          `${(process.env.NUXT_BACKEND_API_URL ?? 'http://localhost:8080/api').replace(/\/api\/?$/, '')}/gtfs-rt`,
+        changeOrigin: true,
+      },
       // Read-only Spring Boot Actuator `configprops` for the Docs → Live configuration page.
       '/actuator/configprops': {
         target:
