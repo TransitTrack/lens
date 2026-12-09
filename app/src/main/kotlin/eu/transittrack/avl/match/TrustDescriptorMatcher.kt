@@ -20,6 +20,8 @@ import eu.transittrack.util.observability.TransitTrackMetrics
  * constraint against the vehicle's previous state and the descriptor's `currentStopId` /
  * `currentStopSequence`, and a single block-advance hop when a vehicle has run off the end of its
  * current trip.
+ *
+ * Trip claims are ignored: a trip named in the feed's own descriptor is the feed's word.
  */
 @Component
 class TrustDescriptorMatcher(
@@ -35,6 +37,7 @@ class TrustDescriptorMatcher(
         report: AvlReportView,
         prev: VehicleStateView?,
         ctx: MatchContext,
+        claims: TripClaims,
     ): MatchOutcome {
         // 1. Resolve the trip: descTripId first, else route + descriptor fields.
         val (trip, geom) = resolveTrip(report, prev, ctx, report.point) ?: return MatchOutcome.Failed

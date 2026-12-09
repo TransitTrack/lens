@@ -18,10 +18,11 @@ class DescriptorThenInferMatcher(
         report: AvlReportView,
         prev: VehicleStateView?,
         ctx: MatchContext,
+        claims: TripClaims,
     ): MatchOutcome =
         trust
             .match(report, prev, ctx)
             .let {
-                it as? MatchOutcome.Matched ?: infer.match(report, prev, ctx)
+                it as? MatchOutcome.Matched ?: infer.match(report, prev, ctx, claims)
             }
 }
