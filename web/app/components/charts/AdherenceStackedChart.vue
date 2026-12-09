@@ -76,7 +76,7 @@ const legend = computed(() => [
         stroke="currentColor"
         opacity="0.15"
       />
-      <template v-for="(bar, i) in segments" :key="stops[i]!.stopPathIndex + stops[i]!.stopId">
+      <template v-for="(bar, i) in segments" :key="stops[i]!.key">
         <rect
           v-for="seg in bar.filter((s) => s.n > 0)"
           :key="seg.key"
@@ -97,7 +97,7 @@ const legend = computed(() => [
     <div class="flex pl-7">
       <div
         v-for="s in stops"
-        :key="s.stopPathIndex + s.stopId"
+        :key="s.key"
         class="min-w-0 flex-1 px-0.5 text-center text-[10px] text-muted"
         :title="s.stopName"
       >

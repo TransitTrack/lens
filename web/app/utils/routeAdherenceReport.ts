@@ -27,7 +27,10 @@ export interface StopPassageRef {
 
 export interface StopAdherenceRow {
   direction: number
-  stopPathIndex: number
+  /** `${direction}:${stopId}#${occurrence}`; stable row identity. */
+  key: string
+  /** 0-based position in the direction's merged stop order. */
+  order: number
   stopId: string
   stopName: string
   early: StopPassageRef[]
@@ -158,9 +161,39 @@ export interface DirectionAdherence {
 }
 
 /**
+ * Merges stop sequences (tokens `stopId#occurrence`) into one route order. The longest sequence
+ * is the base; the others merge in by descending length, each unseen token landing right after
+ * its predecessor in that sequence. Ties in length are broken by the joined token string, so the
+ * result never depends on input order.
+ */
+export function mergeStopSequences(sequences: readonly (readonly string[])[]): string[] {
+  const sorted = sequences
+    .map((seq) => ({ seq, id: seq.join('\u0000') }))
+    .sort((a, b) => b.seq.length - a.seq.length || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  if (sorted.length === 0) return []
+  const merged = [...sorted[0]!.seq]
+  for (const { seq } of sorted.slice(1)) {
+    let pos = -1
+    for (const token of seq) {
+      const i = merged.indexOf(token, pos + 1)
+      if (i >= 0) {
+        pos = i
+      } else {
+        merged.splice(pos + 1, 0, token)
+        pos = pos + 1
+      }
+    }
+  }
+  return merged
+}
+
+/**
  * Groups observed passages into per-direction, per-stop early / on-time / late buckets.
  * Passages that were never observed (`adherenceSec == null`) are skipped: they say nothing
  * about adherence. Passages outside `[fromSec, toSec]` of scheduled time are skipped too.
+ *
+ * `stopPathIndex` is per pattern, so rows are ordered by merging every trip run's stop list
+ * (observed or not, in or out of the window) into one route order per direction.
  */
 export function buildRouteAdherence(
   passages: readonly StopPassage[],
@@ -168,17 +201,51 @@ export function buildRouteAdherence(
   fromSec = 0,
   toSec = Number.POSITIVE_INFINITY,
 ): DirectionAdherence[] {
+  // direction -> trip run (tripId|serviceDate|vehicleId) -> passages
+  const runs = new Map<number, Map<string, StopPassage[]>>()
+  for (const p of passages) {
+    const direction = p.direction ?? 0
+    let byRun = runs.get(direction)
+    if (!byRun) runs.set(direction, (byRun = new Map()))
+    const runKey = `${p.tripId}|${p.serviceDate}|${p.vehicleId}`
+    const list = byRun.get(runKey)
+    if (list) list.push(p)
+    else byRun.set(runKey, [p])
+  }
+  const tokenOf = new Map<StopPassage, string>()
+  const orders = new Map<number, Map<string, number>>()
+  for (const [direction, byRun] of runs) {
+    const sequences = new Map<string, string[]>()
+    for (const list of byRun.values()) {
+      const seen = new Map<string, number>()
+      const seq = [...list]
+        .sort((a, b) => a.stopPathIndex - b.stopPathIndex)
+        .map((p) => {
+          const n = seen.get(p.stopId) ?? 0
+          seen.set(p.stopId, n + 1)
+          const token = `${p.stopId}#${n}`
+          tokenOf.set(p, token)
+          return token
+        })
+      sequences.set(seq.join('\u0000'), seq)
+    }
+    const index = new Map<string, number>()
+    mergeStopSequences([...sequences.values()]).forEach((t, i) => index.set(t, i))
+    orders.set(direction, index)
+  }
   const byKey = new Map<string, StopAdherenceRow>()
   for (const p of passages) {
     if (p.adherenceSec == null) continue
     if (p.scheduledSec != null && (p.scheduledSec < fromSec || p.scheduledSec > toSec)) continue
     const direction = p.direction ?? 0
-    const key = `${direction}:${p.stopPathIndex}:${p.stopId}`
+    const token = tokenOf.get(p)!
+    const key = `${direction}:${token}`
     let row = byKey.get(key)
     if (!row) {
       row = {
         direction,
-        stopPathIndex: p.stopPathIndex,
+        key,
+        order: orders.get(direction)!.get(token)!,
         stopId: p.stopId,
         stopName: p.stopName ?? p.stopId,
         early: [],
@@ -206,7 +273,7 @@ export function buildRouteAdherence(
     .sort(([a], [b]) => a - b)
     .map(([direction, stops]) => ({
       direction,
-      stops: stops.sort((a, b) => a.stopPathIndex - b.stopPathIndex),
+      stops: stops.sort((a, b) => a.order - b.order),
     }))
 }
 
