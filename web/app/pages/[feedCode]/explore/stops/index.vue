@@ -165,7 +165,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
       <ExploreToolbar :agencies="agencies" />
     </template>
 
-    <div class="grid shrink-0 grid-cols-2 border-b border-default sm:grid-cols-4">
+    <section class="app-frame grid shrink-0 grid-cols-2 sm:grid-cols-4">
       <div
         v-for="s in stats"
         :key="s.label"
@@ -176,13 +176,13 @@ const splitterItems = computed<SplitterItem[]>(() =>
         </div>
         <div class="text-xs text-muted">{{ s.label }}</div>
       </div>
-    </div>
+    </section>
 
     <USplitter
       id="stops-browser-splitter"
       :orientation="splitterOrientation"
       :items="splitterItems"
-      class="min-h-0 w-full flex-1"
+      class="app-frame min-h-0 w-full flex-1"
     >
       <template #directory>
         <aside
