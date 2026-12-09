@@ -1,5 +1,7 @@
 package eu.transittrack.avl.match
 
+import kotlin.math.abs
+
 import org.springframework.stereotype.Component
 
 import eu.transittrack.avl.AvlProperties
@@ -92,8 +94,8 @@ class FullInferenceMatcher(
                 if (finishedTrip(t, geom, sm, prev, actualServiceSec)) return@mapNotNull null
 
                 // temporal matching
-                val adherence =
-                    TemporalMatcher.adherenceSec(
+                val raw =
+                    TemporalMatcher.rawAdherenceSec(
                         schedule,
                         geom.stopPathCumM,
                         sm.distanceAlongTripM,
@@ -101,6 +103,8 @@ class FullInferenceMatcher(
                         t.noSchedule == true,
                         geom.line.lengthM,
                     )
+                if (implausible(t, raw)) return@mapNotNull null
+                val adherence = raw?.takeIf { abs(it) <= TemporalMatcher.MAX_ABS_ADHERENCE_SEC }
                 val continuity = continuityOf(t)
 
                 Scored(t, geom, sm, adherence, scorer.score(sm.deviationM, report.bearing, sm.heading, adherence, continuity))
@@ -141,6 +145,20 @@ class FullInferenceMatcher(
         val firstStopM = geom.stopPathCumM.getOrElse(1) { 0.0 }
         val atFirstStop = sm.stopPathIndex == 0 || sm.distanceAlongTripM <= firstStopM + AT_FIRST_STOP_RADIUS_M
         return atFirstStop && actualServiceSec - departureSec > cfg.maxFirstStopLatenessSec
+    }
+
+    /**
+     * Whether a vehicle with raw schedule adherence [raw] (seconds, negative = early) is too far
+     * off [t]'s schedule to be running it: earlier than `match.maxEarlySec` or later than
+     * `match.maxLateSec`. Frequency-based and unscheduled trips have no clock-time schedule to be
+     * off.
+     */
+    private fun implausible(
+        t: Trip,
+        raw: Int?,
+    ): Boolean {
+        if (t.noSchedule == true || t.frequencyBased == true || raw == null) return false
+        return raw < -cfg.maxEarlySec || raw > cfg.maxLateSec
     }
 
     /**

@@ -393,4 +393,92 @@ class FullInferenceMatcherTest(
         assertThat(outcome).isInstanceOf(MatchOutcome.Matched::class)
         assertThat((outcome as MatchOutcome.Matched).tripRowId).isEqualTo(t1.id)
     }
+
+    private fun matcherWith(match: AvlProperties.Match) = FullInferenceMatcher(spatial, scorer, props.copy(match = match))
+
+    /**
+     * [ctx] restricted to the frequency-based trip T5 as the only candidate. T5 is stored with its
+     * template run (06:00-06:10) as start/end, which would keep it out of the candidate window at
+     * 08:45; it is offered here with its frequency window (06:00-09:00) instead, while its schedule
+     * stays the template, so raw adherence at 08:45 is over two hours.
+     */
+    private fun withFrequencyOnly(ctx: MatchContext): Pair<MatchContext, Trip> {
+        val stored = ctx.trip(trips.findByTripId(ctx.revisionId, "T5")!!.id!!)!!
+        val t5 =
+            Trip(
+                revisionId = stored.revisionId,
+                routeId = stored.routeId,
+                serviceId = stored.serviceId,
+                tripId = stored.tripId,
+                tripHeadsign = stored.tripHeadsign,
+                tripShortName = stored.tripShortName,
+                directionId = stored.directionId,
+                blockId = stored.blockId,
+                shapeId = stored.shapeId,
+                wheelchairAccessible = stored.wheelchairAccessible,
+                bikesAllowed = stored.bikesAllowed,
+                tripPatternId = stored.tripPatternId,
+                startTimeSec = 6 * 3600,
+                endTimeSec = 9 * 3600,
+                frequencyBased = stored.frequencyBased,
+                noSchedule = stored.noSchedule,
+            ).also { it.id = stored.id }
+        val only =
+            object : MatchContext by ctx {
+                override fun candidateTrips(serviceIds: Set<String>) = listOf(t5)
+
+                override fun candidateTripsForRoute(
+                    routeId: String,
+                    serviceIds: Set<String>,
+                ) = if (routeId == t5.routeId) listOf(t5) else emptyList()
+            }
+        return only to t5
+    }
+
+    @Test
+    fun `trip the vehicle would be far too early for is not offered`() {
+        val ctx = factory.open(avlFeed)!!
+        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+        val geom = ctx.patternGeometry(trip.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.9 * geom.line.lengthM)
+
+        val outcome = matcher.match(report(p.lat, p.lon, at(7, 52)), prev = null, ctx)
+
+        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isNotEqualTo(trip.id)
+    }
+
+    @Test
+    fun `trip the vehicle would be far too late for is not offered`() {
+        val ctx = factory.open(avlFeed)!!
+        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+        val geom = ctx.patternGeometry(trip.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        val outcome = matcherWith(props.match.copy(maxLateSec = 600)).match(report(p.lat, p.lon, at(8, 35)), prev = null, ctx)
+
+        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isNotEqualTo(trip.id)
+    }
+
+    @Test
+    fun `trip within the bounds is still offered`() {
+        val ctx = factory.open(avlFeed)!!
+        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+        val geom = ctx.patternGeometry(trip.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        val outcome = matcher.match(report(p.lat, p.lon, ts0805()), prev = null, ctx)
+
+        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isEqualTo(trip.id)
+    }
+
+    @Test
+    fun `frequency-based trips are exempt from the bounds`() {
+        val (ctx, t5) = withFrequencyOnly(factory.open(avlFeed)!!)
+        val geom = ctx.patternGeometry(t5.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        val outcome = matcher.match(report(p.lat, p.lon, at(8, 45)), prev = null, ctx)
+
+        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isEqualTo(t5.id)
+    }
 }

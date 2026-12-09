@@ -88,6 +88,28 @@ data class AvlProperties(
          * however late.
          */
         val maxFirstStopLatenessSec: Int = 600,
+        /**
+         * Full inference, one vehicle per trip: another vehicle's claim on a trip counts only if its
+         * last report is within this many seconds of the challenger's report (either direction).
+         */
+        val claimMaxAgeSec: Int = 300,
+        /**
+         * Full inference, one vehicle per trip: a challenger takes a held trip only if
+         * `abs(challengerAdherence) + takeoverMarginSec <= abs(holderAdherence)`.
+         */
+        val takeoverMarginSec: Int = 300,
+        /**
+         * Full inference only: a scheduled trip the vehicle would be more than this many seconds
+         * early for (raw adherence below `-maxEarlySec`) is dropped from its candidates.
+         * Frequency-based and unscheduled trips are exempt.
+         */
+        val maxEarlySec: Int = 1_200,
+        /**
+         * Full inference only: a scheduled trip the vehicle would be more than this many seconds
+         * late for (raw adherence above `maxLateSec`) is dropped from its candidates.
+         * Frequency-based and unscheduled trips are exempt.
+         */
+        val maxLateSec: Int = 3_600,
         val matchIntervalMs: Long = 5_000,
         val claimBatchSize: Int = 500,
         val reassignHysteresis: Double = 0.15,
