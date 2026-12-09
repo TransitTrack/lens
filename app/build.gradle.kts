@@ -104,6 +104,8 @@ dependencies {
 
     protobuf(files("src/proto"))
     implementation("com.google.protobuf:protobuf-java:$protobufVersion")
+    // JsonFormat: the GTFS-RT endpoints' `?format=json` view (the web app's GTFS-RT debugger).
+    implementation("com.google.protobuf:protobuf-java-util:$protobufVersion")
 
     implementation("net.javacrumbs.shedlock:shedlock-spring:$shedlockVersion")
     implementation("net.javacrumbs.shedlock:shedlock-provider-exposed:$shedlockVersion")

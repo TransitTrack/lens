@@ -61,7 +61,8 @@
     "preparingDataset": "Preparing the first dataset. Browsing will unlock when it is ready.",
     "loadingFeedStatus": "Loading feed status…",
     "blockAdherenceSummary": "Block adherence summary",
-    "adherenceByBlock": "Adherence by block"
+    "adherenceByBlock": "Adherence by block",
+    "gtfsRt": "GTFS-RT feeds"
   },
   "userMenu": {
     "language": "Language",
@@ -1309,5 +1310,59 @@
     "tripsFromTo": "Trips (from→to)",
     "meanGap": "Mean gap (from→to)",
     "maxGap": "Max gap (from→to)"
+  },
+  "gtfsRt": {
+    "title": "GTFS-RT feeds",
+    "description": "The trip updates and vehicle positions this deployment publishes, exactly as consumers receive them",
+    "noRealtime": "GTFS-RT publishing",
+    "tripUpdates": "Trip updates",
+    "vehiclePositions": "Vehicle positions",
+    "copyUrl": "Copy feed URL",
+    "protobuf": "Protobuf",
+    "textFormat": "Text format",
+    "withheld": "This feed is withheld",
+    "notPublished": "No GTFS-RT feed is published for this feed",
+    "loadError": "Couldn't load the GTFS-RT feed",
+    "header": {
+      "built": "Built",
+      "entities": "Entities",
+      "withIssues": "With issues",
+      "version": "GTFS-RT version",
+      "incrementality": "Incrementality"
+    },
+    "searchPlaceholder": "Search trip, route or vehicle",
+    "onlyIssues": "Only with issues",
+    "shown": "{shown} of {total}",
+    "empty": "Nothing live in this feed right now: the message holds only its header.",
+    "ok": "OK",
+    "details": "Show details",
+    "rawEntity": "Entity as published (JSON)",
+    "stopTimeUpdates": "Stop time updates",
+    "col": {
+      "trip": "Trip",
+      "route": "Route",
+      "startDate": "Start date",
+      "vehicle": "Vehicle",
+      "stops": "Stops",
+      "next": "Next stop",
+      "timestamp": "Updated",
+      "checks": "Checks",
+      "position": "Position",
+      "speed": "Speed",
+      "stop": "Stop",
+      "sequence": "Seq.",
+      "arrival": "Arrival",
+      "departure": "Departure",
+      "relationship": "Relationship"
+    },
+    "issue": {
+      "stale": "Position {age}",
+      "noTrip": "No trip ID",
+      "noStopTimes": "No stop times",
+      "timesGoBack": "Time goes back at stop {seq}",
+      "departureBeforeArrival": "Departs before it arrives at stop {seq}",
+      "sequenceNotIncreasing": "Stop sequence not increasing at {seq}",
+      "noPosition": "No position"
+    }
   }
 }

@@ -23,8 +23,14 @@ TransitTrack imports.
 | `GET /gtfs-rt/{feedCode}/vehicle-positions` | `FeedMessage` with `VehiclePosition` entities |
 
 - Response: `Content-Type: application/x-protobuf`, the serialized `FeedMessage`.
-- `?debug=true` returns the same message in protobuf text format
-  (`Content-Type: text/plain`), for humans. It is built fresh, bypassing the cache.
+- `?format=` picks another rendering of the same message, built fresh (bypassing the cache):
+  - `text` (or the older `?debug=true`): protobuf text format, `Content-Type: text/plain`, for humans.
+  - `json`: the canonical protobuf JSON mapping (`JsonFormat`: camelCase field names, 64-bit
+    integers as strings), `Content-Type: application/json`. The web app's
+    **Live service → GTFS-RT feeds** page reads this.
+  - `pb` is the default protobuf; any other value is a `400` problem.
+- The web app proxies `/gtfs-rt/` to the backend (Nuxt dev proxy and nginx), so the feed URLs also
+  work on the web host.
 - The endpoints are plain controllers outside the `/api/v1` OpenAPI contract
   and are unauthenticated, like the rest of the API.
 - They exist only on the `API` role, and only when both
@@ -147,7 +153,7 @@ mismatched IDs.
 
 Each pod caches the serialized bytes per (`feedCode`, feed kind) for
 `transittrack.gtfs-rt.cache-ttl` (default `5s`). Errors are never cached, and
-`?debug=true` bypasses the cache. Pods may serve slightly different snapshots
+`?format=text|json` (and `?debug=true`) bypass the cache. Pods may serve slightly different snapshots
 within the same few seconds. Trip, stop path and agency timezone lookups reuse
 the AVL match read caches (`transittrack.cache`).
 

@@ -201,7 +201,9 @@ describe('default layout sidebar', () => {
     expect(expanded).toContain('Search routes, stops, trips, and docs…')
     expect(expanded).toContain('Operator')
     // groups in design order: live service, reports, GTFS, changes
-    const order = ['Live service', 'Reports', 'GTFS', 'Changes'].map((l) => expanded.indexOf(l))
+    // (headings, not substrings: the open Live service group lists "GTFS-RT feeds" before the GTFS heading)
+    const headings = sidebar(wrapper).findAll('button').map((b) => b.text().trim())
+    const order = ['Live service', 'Reports', 'GTFS', 'Changes'].map((l) => headings.findIndex((t) => t.startsWith(l) && !t.startsWith('GTFS-RT')))
     expect(order.every((i) => i >= 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // live service is open by default

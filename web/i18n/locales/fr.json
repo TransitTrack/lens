@@ -61,7 +61,8 @@
     "preparingDataset": "Préparation du premier jeu de données. La navigation sera débloquée lorsqu'il sera prêt.",
     "loadingFeedStatus": "Chargement de l'état du flux…",
     "blockAdherenceSummary": "Synthèse de ponctualité par bloc",
-    "adherenceByBlock": "Ponctualité par bloc"
+    "adherenceByBlock": "Ponctualité par bloc",
+    "gtfsRt": "Flux GTFS-RT"
   },
   "userMenu": {
     "language": "Langue",
@@ -1309,5 +1310,59 @@
     "tripsFromTo": "Voyages (de→à)",
     "meanGap": "Intervalle moyen (de→à)",
     "maxGap": "Intervalle max. (de→à)"
+  },
+  "gtfsRt": {
+    "title": "Flux GTFS-RT",
+    "description": "Les mises à jour de voyages et positions de véhicules publiées par ce déploiement, telles que les reçoivent les consommateurs",
+    "noRealtime": "la publication GTFS-RT",
+    "tripUpdates": "Mises à jour de voyages",
+    "vehiclePositions": "Positions des véhicules",
+    "copyUrl": "Copier l'URL du flux",
+    "protobuf": "Protobuf",
+    "textFormat": "Format texte",
+    "withheld": "Ce flux est suspendu",
+    "notPublished": "Aucun flux GTFS-RT n'est publié pour ce flux",
+    "loadError": "Impossible de charger le flux GTFS-RT",
+    "header": {
+      "built": "Généré",
+      "entities": "Entités",
+      "withIssues": "Avec anomalies",
+      "version": "Version GTFS-RT",
+      "incrementality": "Incrémentalité"
+    },
+    "searchPlaceholder": "Rechercher un voyage, une ligne ou un véhicule",
+    "onlyIssues": "Anomalies seulement",
+    "shown": "{shown} sur {total}",
+    "empty": "Rien en direct dans ce flux pour l'instant : le message ne contient que son en-tête.",
+    "ok": "OK",
+    "details": "Afficher les détails",
+    "rawEntity": "Entité publiée (JSON)",
+    "stopTimeUpdates": "Mises à jour des arrêts",
+    "col": {
+      "trip": "Voyage",
+      "route": "Ligne",
+      "startDate": "Date de début",
+      "vehicle": "Véhicule",
+      "stops": "Arrêts",
+      "next": "Prochain arrêt",
+      "timestamp": "Mis à jour",
+      "checks": "Contrôles",
+      "position": "Position",
+      "speed": "Vitesse",
+      "stop": "Arrêt",
+      "sequence": "Séq.",
+      "arrival": "Arrivée",
+      "departure": "Départ",
+      "relationship": "Relation"
+    },
+    "issue": {
+      "stale": "Position reçue {age}",
+      "noTrip": "Sans ID de voyage",
+      "noStopTimes": "Sans horaires d'arrêt",
+      "timesGoBack": "L'heure recule à l'arrêt {seq}",
+      "departureBeforeArrival": "Part avant d'arriver à l'arrêt {seq}",
+      "sequenceNotIncreasing": "Séquence d'arrêt non croissante à {seq}",
+      "noPosition": "Sans position"
+    }
   }
 }

@@ -176,6 +176,11 @@ const REALTIME: NavLeaf[] = [
     icon: 'i-lucide-clock',
     path: '/headway',
   },
+  {
+    labelKey: 'nav.gtfsRt',
+    icon: 'i-lucide-radio-tower',
+    path: '/gtfs-rt',
+  },
 ]
 
 const REPORTS: NavLeaf[] = [

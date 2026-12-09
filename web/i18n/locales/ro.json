@@ -61,7 +61,8 @@
     "preparingDataset": "Se pregătește primul set de date. Navigarea se va debloca când este gata.",
     "loadingFeedStatus": "Se încarcă starea fluxului…",
     "blockAdherenceSummary": "Sumar aderență pe blocuri",
-    "adherenceByBlock": "Aderență pe bloc"
+    "adherenceByBlock": "Aderență pe bloc",
+    "gtfsRt": "Fluxuri GTFS-RT"
   },
   "userMenu": {
     "language": "Limbă",
@@ -1309,5 +1310,59 @@
     "tripsFromTo": "Curse (de la→la)",
     "meanGap": "Decalaj mediu (de la→la)",
     "maxGap": "Decalaj maxim (de la→la)"
+  },
+  "gtfsRt": {
+    "title": "Fluxuri GTFS-RT",
+    "description": "Actualizările de curse și pozițiile vehiculelor publicate de această instalare, exact cum le primesc consumatorii",
+    "noRealtime": "publicarea GTFS-RT",
+    "tripUpdates": "Actualizări de curse",
+    "vehiclePositions": "Pozițiile vehiculelor",
+    "copyUrl": "Copiază URL-ul fluxului",
+    "protobuf": "Protobuf",
+    "textFormat": "Format text",
+    "withheld": "Acest flux este reținut",
+    "notPublished": "Nu se publică niciun flux GTFS-RT pentru acest flux",
+    "loadError": "Fluxul GTFS-RT nu a putut fi încărcat",
+    "header": {
+      "built": "Generat",
+      "entities": "Entități",
+      "withIssues": "Cu probleme",
+      "version": "Versiune GTFS-RT",
+      "incrementality": "Incrementalitate"
+    },
+    "searchPlaceholder": "Caută cursă, linie sau vehicul",
+    "onlyIssues": "Doar cu probleme",
+    "shown": "{shown} din {total}",
+    "empty": "Nimic live în acest flux acum: mesajul conține doar antetul.",
+    "ok": "OK",
+    "details": "Arată detaliile",
+    "rawEntity": "Entitatea publicată (JSON)",
+    "stopTimeUpdates": "Actualizări de stații",
+    "col": {
+      "trip": "Cursă",
+      "route": "Linie",
+      "startDate": "Data de start",
+      "vehicle": "Vehicul",
+      "stops": "Stații",
+      "next": "Stația următoare",
+      "timestamp": "Actualizat",
+      "checks": "Verificări",
+      "position": "Poziție",
+      "speed": "Viteză",
+      "stop": "Stație",
+      "sequence": "Nr.",
+      "arrival": "Sosire",
+      "departure": "Plecare",
+      "relationship": "Relație"
+    },
+    "issue": {
+      "stale": "Poziție {age}",
+      "noTrip": "Fără ID de cursă",
+      "noStopTimes": "Fără ore la stații",
+      "timesGoBack": "Ora scade la stația {seq}",
+      "departureBeforeArrival": "Pleacă înainte să sosească la stația {seq}",
+      "sequenceNotIncreasing": "Secvența stațiilor nu crește la {seq}",
+      "noPosition": "Fără poziție"
+    }
   }
 }
