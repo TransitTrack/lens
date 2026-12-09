@@ -81,7 +81,14 @@ class AvlMatchProcessor(
             .findAllEnabled()
             .sumOf { processFeed(it.code) }
 
-    /** Claims and processes one feed's own PENDING batch. Returns the number of reports processed. */
+    /**
+     * Claims and processes one feed's own PENDING batch. Returns the number of reports processed.
+     *
+     * Vehicles are matched one after another against a shared [TripClaims] map, seeded from
+     * `vehicle_state` and updated after every report, so a trip is held by at most one vehicle. In a
+     * batch spanning several polls a vehicle can see another vehicle's newer state;
+     * `match.claimMaxAgeSec` bounds how far apart those reports can be.
+     */
     private fun processFeed(feedCode: String): Int {
         val startedAt = Instant.now()
         val feed = feeds.findByCode(feedCode) ?: return 0
@@ -104,6 +111,7 @@ class AvlMatchProcessor(
 
         val vehiclesForFeed = batch.groupBy { it.vehicleId }
         val vehiclesPreviousStates = vehicleStates.findByFeedCode(feed.code).associateBy { it.vehicleId }
+        val claims = TripClaims.of(vehiclesPreviousStates.values, cfg.claimMaxAgeSec)
         val stats = BatchProcessingStats(feed)
         var processed = 0
 
@@ -128,9 +136,11 @@ class AvlMatchProcessor(
                     prevPoint = report.point
                     cursorTs = report.ts
 
-                    val match = matcher.match(report, prevState, ctx)
+                    val match = matcher.match(report, prevState, ctx, claims)
 
-                    prevState = stats.accumulate(report, match, prevState, ctx)
+                    prevState = stats.accumulate(report, match, prevState, ctx, claims)
+                    // A skipped report leaves the state as it was: re-recording it could reclaim a trip taken over since.
+                    if (match != MatchOutcome.Skipped) prevState?.let(claims::record)
 
                     metrics.avlReportMatched(
                         feed.code,
@@ -168,6 +178,7 @@ class AvlMatchProcessor(
             outcome: MatchOutcome,
             prev: VehicleStateView?,
             ctx: AvlMatchContext,
+            claims: TripClaims,
         ): VehicleStateView? {
             val now = Instant.now()
             when (outcome) {
@@ -224,7 +235,10 @@ class AvlMatchProcessor(
 
                 MatchOutcome.Failed -> {
                     val failures = (prev?.consecutiveFailures ?: 0) + 1
-                    val cleared = failures >= cfg.unmatchAfterFailures
+                    // A trip another vehicle has since taken over is dropped at once, not kept stale.
+                    val cleared =
+                        failures >= cfg.unmatchAfterFailures ||
+                            prev?.tripRowId?.let { claims.holderOf(it, report.vehicleId, report.ts) } != null
                     stateUpserts.add(
                         VehicleStateUpsert(
                             feedCode = feed.code,

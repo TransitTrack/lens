@@ -15,6 +15,7 @@ import assertk.assertions.isFalse
 import assertk.assertions.isGreaterThan
 import assertk.assertions.isGreaterThanOrEqualTo
 import assertk.assertions.isLessThan
+import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
@@ -253,6 +254,88 @@ class AvlMatchProcessorTest(
                 assertThat(state.tripRowId).isNull()
             }
         }
+    }
+
+    /** Stop [k] of the pattern sits at the end of stop path [k] (see [PatternGeometry.endOfPath]). */
+    private fun stopPoint(
+        geom: PatternGeometry,
+        k: Int,
+    ): Point = geom.line.pointAt(geom.stopPathCumM[k + 1])
+
+    private fun stateOf(vehicleId: String) = vehicleStates.findByFeedCodeAndVehicleId(feedRow().code, vehicleId)!!
+
+    /**
+     * T1 runs S1 08:00, S2 08:10, S3 08:20, S4 08:30. `bus-stray` claims T1 at S3 twelve minutes
+     * early, then `bus-real` reports at S2 a minute early and takes it over (60 + 300 <= 720). Each
+     * report is its own batch, so every claim comes from `vehicle_state`, not from within a batch.
+     */
+    private fun strayThenRealOnT1(): Long {
+        val (trip, geom) = t1Geom()
+
+        insertReport("bus-stray", stopPoint(geom, 2), ts(8, 8))
+        processor.processBatch()
+        val stray = stateOf("bus-stray")
+        assertThat(stray.tripRowId).isEqualTo(trip.id)
+        assertThat(stray.scheduleAdherenceSec!!.toDouble()).isCloseTo(-720.0, 30.0)
+
+        insertReport("bus-real", stopPoint(geom, 1), ts(8, 9))
+        processor.processBatch()
+        val real = stateOf("bus-real")
+        assertThat(real.matched).isTrue()
+        assertThat(real.tripRowId).isEqualTo(trip.id)
+        assertThat(real.scheduleAdherenceSec!!.toDouble()).isCloseTo(-60.0, 30.0)
+
+        return trip.id!!
+    }
+
+    @Test
+    fun `a vehicle closer to schedule takes a trip over and the displaced vehicle leaves it`() {
+        val t1 = strayThenRealOnT1()
+        val (_, geom) = t1Geom()
+
+        // about -600 now, and 600 + 300 > 60: the stray can't take T1 back
+        insertReport("bus-stray", stopPoint(geom, 2), ts(8, 10))
+        processor.processBatch()
+
+        assertThat(stateOf("bus-stray").tripRowId).isNotEqualTo(t1)
+        assertThat(stateOf("bus-real").tripRowId).isEqualTo(t1)
+    }
+
+    @Test
+    fun `a displaced vehicle that then fails to match drops the taken trip at once`() {
+        val t1 = strayThenRealOnT1()
+        val (_, geom) = t1Geom()
+
+        // At 08:10 on the outbound shape T1 is the only candidate (T2 starts 09:00, T3 ended 07:25,
+        // T5's stored run is 06:00–06:10, T4 runs the other way from 08:40), and bus-real holds it.
+        insertReport("bus-stray", stopPoint(geom, 2), ts(8, 10))
+        processor.processBatch()
+
+        // not kept stale on T1 until unmatchAfterFailures: bus-real is running it
+        val stray = stateOf("bus-stray")
+        assertThat(stray.matched).isFalse()
+        assertThat(stray.stale).isTrue()
+        assertThat(stray.consecutiveFailures).isEqualTo(1)
+        assertThat(stray.tripRowId).isNull()
+        assertThat(stray.scheduleAdherenceSec).isNull()
+        assertThat(stateOf("bus-real").tripRowId).isEqualTo(t1)
+    }
+
+    @Test
+    fun `a second vehicle cannot take a trip from a vehicle on schedule`() {
+        val (trip, geom) = t1Geom()
+
+        insertReport("bus-a", stopPoint(geom, 1), ts(8, 10))
+        processor.processBatch()
+        assertThat(stateOf("bus-a").tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-a").scheduleAdherenceSec!!.toDouble()).isCloseTo(0.0, 30.0)
+
+        // about -540 at S3, and 540 + 300 > 0
+        insertReport("bus-b", stopPoint(geom, 2), ts(8, 11))
+        processor.processBatch()
+
+        assertThat(stateOf("bus-a").tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-b").tripRowId).isNotEqualTo(trip.id)
     }
 
     @Test
