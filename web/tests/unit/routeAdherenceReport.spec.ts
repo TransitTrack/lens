@@ -8,6 +8,7 @@ import {
   NO_BLOCK,
   overallAdherence,
   summarizePassages,
+  vehicleName,
 } from '~/utils/routeAdherenceReport'
 
 const th = { earlySec: 60, lateSec: 180 }
@@ -178,5 +179,31 @@ describe('overallAdherence', () => {
   })
   it('is all zeros for no data', () => {
     expect(overallAdherence([], th).sampleCount).toBe(0)
+  })
+})
+
+describe('vehicleName', () => {
+  it('prefers the label', () => {
+    expect(vehicleName({ vehicleId: '192', vehicleLabel: 'PY4652R(pks194)' })).toBe('PY4652R(pks194)')
+  })
+  it('falls back to the id for null, undefined and empty labels', () => {
+    expect(vehicleName({ vehicleId: '192', vehicleLabel: null })).toBe('192')
+    expect(vehicleName({ vehicleId: '192', vehicleLabel: undefined })).toBe('192')
+    expect(vehicleName({ vehicleId: '192', vehicleLabel: '' })).toBe('192')
+  })
+})
+
+describe('buildRouteAdherence vehicle labels', () => {
+  it('refs carry the vehicle label', () => {
+    const result = buildRouteAdherence(
+      [
+        passage({ vehicleId: '192', vehicleLabel: 'PY4652R(pks194)' }),
+        passage({ tripId: 't2', vehicleId: '7' }),
+      ],
+      th,
+    )
+    const refs = result[0]!.stops[0]!.onTime
+    expect(refs.find((r) => r.vehicleId === '192')?.vehicleLabel).toBe('PY4652R(pks194)')
+    expect(refs.find((r) => r.vehicleId === '7')?.vehicleLabel).toBeNull()
   })
 })

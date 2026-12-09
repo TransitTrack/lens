@@ -23,6 +23,7 @@ import {
   summarizePassages,
   type AdherenceSummaryRow,
   type StopPassageRef,
+  vehicleName,
 } from '~/utils/routeAdherenceReport'
 
 interface ReportFilters {
@@ -279,7 +280,7 @@ function tripLink(ref: StopPassageRef) {
 }
 
 function pillLabel(ref: StopPassageRef) {
-  return `${ref.tripId} (${formatHm(ref.scheduledSec)}) ${signedAdherence(ref.adherenceSec)} · ${ref.vehicleId}`
+  return `${ref.tripId} (${formatHm(ref.scheduledSec)}) ${signedAdherence(ref.adherenceSec)} · ${vehicleName(ref)}`
 }
 
 function downloadCsv() {

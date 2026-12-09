@@ -23,6 +23,13 @@ export interface StopPassageRef {
   scheduledSec: number | null
   adherenceSec: number
   vehicleId: string
+  /** Fleet name of the vehicle; null when the feed has none. */
+  vehicleLabel: string | null
+}
+
+/** The name users know a vehicle by: its fleet label, else the device id. */
+export function vehicleName(p: { vehicleId: string, vehicleLabel?: string | null }): string {
+  return p.vehicleLabel || p.vehicleId
 }
 
 export interface StopAdherenceRow {
@@ -260,6 +267,7 @@ export function buildRouteAdherence(
       scheduledSec: p.scheduledSec ?? null,
       adherenceSec: p.adherenceSec,
       vehicleId: p.vehicleId,
+      vehicleLabel: p.vehicleLabel ?? null,
     }
     row[classifyAdherence(p.adherenceSec, th)].push(ref)
   }
