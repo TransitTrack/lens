@@ -411,6 +411,20 @@ class AvlMatchProcessorTest(
     }
 
     @Test
+    fun `within one batch a vehicle matched first holds its trip against the next vehicle`() {
+        val (trip, geom) = t1Geom()
+
+        // One batch, ordered by vehicleId then ts: bus-1-real is matched first, on schedule at S2,
+        // so its claim exists only inside the batch when bus-2-stray (about -540 at S3) is matched.
+        insertReport("bus-1-real", stopPoint(geom, 1), ts(8, 10))
+        insertReport("bus-2-stray", stopPoint(geom, 2), ts(8, 11))
+        assertThat(processor.processBatch()).isEqualTo(2)
+
+        assertThat(stateOf("bus-1-real").tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-2-stray").tripRowId).isNotEqualTo(trip.id)
+    }
+
+    @Test
     fun `reconcile does not start a task for a feed already owned by another coordinator`() {
         // lockAtLeastFor is deliberately ~zero: a nonzero value keeps the lock held for that
         // minimum even across an explicit release()/unlock(), which is correct ShedLock behavior
