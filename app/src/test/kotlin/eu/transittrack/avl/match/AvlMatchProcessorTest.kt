@@ -430,6 +430,31 @@ class AvlMatchProcessorTest(
     }
 
     @Test
+    fun `a holder that fails one report keeps its trip against a stray within the takeover margin`() {
+        val (trip, geom) = t1Geom()
+        val mid = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        insertReport("bus-real", stopPoint(geom, 1), ts(8, 10))
+        processor.processBatch()
+        assertThat(stateOf("bus-real").scheduleAdherenceSec!!.toDouble()).isCloseTo(0.0, 30.0)
+
+        // GPS jitter: one report off the route fails; nobody else holds T1, so it is kept, stale.
+        insertReport("bus-real", Point(mid.lat + 0.05, mid.lon + 0.05), ts(8, 14))
+        processor.processBatch()
+        val failed = stateOf("bus-real")
+        assertThat(failed.matched).isFalse()
+        assertThat(failed.stale).isTrue()
+        assertThat(failed.tripRowId).isEqualTo(trip.id)
+
+        // About -120 at S3, four minutes after the holder's failed report: 120 + 300 > 0.
+        insertReport("bus-stray", stopPoint(geom, 2), ts(8, 18))
+        processor.processBatch()
+
+        assertThat(stateOf("bus-stray").tripRowId).isNotEqualTo(trip.id)
+        assertThat(stateOf("bus-real").tripRowId).isEqualTo(trip.id)
+    }
+
+    @Test
     fun `within one batch a vehicle matched first holds its trip against the next vehicle`() {
         val (trip, geom) = t1Geom()
 

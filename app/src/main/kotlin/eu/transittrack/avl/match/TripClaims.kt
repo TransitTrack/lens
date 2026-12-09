@@ -15,6 +15,12 @@ data class TripClaim(
  * Per-feed map of trip to the vehicle that currently holds it, so matchers can keep two vehicles
  * from being reported on the same trip when the feed carries no trip descriptors.
  *
+ * Every vehicle state that still carries a trip claims it, even one that is `stale` or whose last
+ * report failed (`matched = false`): a holder briefly off the map keeps its trip until it is
+ * dropped from its state. Freshness is bounded only by `maxAgeSec`, in [holderOf], against the
+ * state's `reportTs`; a failed report that kept its trip carries its own `reportTs`, while a vehicle
+ * that went silent keeps the `reportTs` of its last report and so stops counting after `maxAgeSec`.
+ *
  * Not thread-safe: built and used within a single batch.
  */
 open class TripClaims(
@@ -34,14 +40,16 @@ open class TripClaims(
         return claim.takeIf { abs(Duration.between(it.reportTs, at).seconds) <= maxAgeSec }
     }
 
-    /** Applies [state]: a matched, non-stale state with a trip claims it (replacing any holder); any other state releases the vehicle's claim. */
+    /**
+     * Applies [state]: a state with a trip claims it (replacing any holder), whether or not it is
+     * `stale` or `matched`; a state without a trip releases the vehicle's claim.
+     */
     open fun record(state: VehicleStateView) {
         // Release only if the vehicle still holds its old trip; another vehicle may have taken it over since.
         tripByVehicle.remove(state.vehicleId)?.let { old ->
             if (byTrip[old]?.vehicleId == state.vehicleId) byTrip.remove(old)
         }
-        val tripRowId = state.tripRowId
-        if (!state.matched || state.stale || tripRowId == null) return
+        val tripRowId = state.tripRowId ?: return
         byTrip[tripRowId] = TripClaim(state.vehicleId, state.reportTs, state.scheduleAdherenceSec)
         tripByVehicle[state.vehicleId] = tripRowId
     }
@@ -59,13 +67,27 @@ open class TripClaims(
                 override fun record(state: VehicleStateView) = Unit
             }
 
+        /**
+         * Claims seeded from [states]. When several states share a trip, only those within
+         * [maxAgeSec] of the newest of them compete, and the one closest to schedule (no adherence
+         * last) holds it, so an old state never shadows a fresh holder.
+         */
         fun of(
             states: Collection<VehicleStateView>,
             maxAgeSec: Int,
         ): TripClaims {
             val claims = TripClaims(maxAgeSec)
-            // Closest to schedule is recorded last, so it wins a shared trip.
-            states.sortedBy { abs(it.scheduleAdherenceSec ?: Int.MAX_VALUE) }.reversed().forEach(claims::record)
+            states
+                .filter { it.tripRowId != null }
+                .groupBy { it.tripRowId }
+                .values
+                .forEach { sharing ->
+                    val newest = sharing.maxOf { it.reportTs }
+                    sharing
+                        .filter { Duration.between(it.reportTs, newest).seconds <= maxAgeSec }
+                        .minWith(compareBy(nullsLast()) { it.scheduleAdherenceSec?.let(::abs) })
+                        .let(claims::record)
+                }
             return claims
         }
     }

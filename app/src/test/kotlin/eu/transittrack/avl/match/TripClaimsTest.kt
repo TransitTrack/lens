@@ -19,12 +19,13 @@ class TripClaimsTest {
         adherenceSec: Int? = null,
         matched: Boolean = true,
         stale: Boolean = false,
+        reportTs: Instant = t0,
     ): VehicleStateView =
         VehicleState(
             feedCode = "f1",
             vehicleId = vehicleId,
             vehicleLabel = null,
-            reportTs = t0,
+            reportTs = reportTs,
             lat = 0.0,
             lon = 0.0,
             bearing = null,
@@ -72,18 +73,34 @@ class TripClaimsTest {
     }
 
     @Test
-    fun `of skips unmatched, stale and trip-less states`() {
+    fun `of skips trip-less states, but stale and unmatched states with a trip still claim`() {
         val claims =
             TripClaims.of(
                 listOf(
                     state("A", 1, matched = false),
-                    state("B", 1, stale = true),
+                    state("B", 2, stale = true),
                     state("C", null),
                 ),
                 300,
             )
 
-        assertThat(claims.holderOf(1, "Z", t0)).isNull()
+        assertThat(claims.holderOf(1, "Z", t0)?.vehicleId).isEqualTo("A")
+        assertThat(claims.holderOf(2, "Z", t0)?.vehicleId).isEqualTo("B")
+    }
+
+    @Test
+    fun `of prefers a fresh holder over an older state closer to schedule`() {
+        // A was on schedule but last reported 400 s before B; past maxAgeSec it must not shadow B.
+        val claims =
+            TripClaims.of(
+                listOf(
+                    state("A", 1, adherenceSec = 0, reportTs = t0),
+                    state("B", 1, adherenceSec = -600, reportTs = t0.plusSeconds(400)),
+                ),
+                300,
+            )
+
+        assertThat(claims.holderOf(1, "Z", t0.plusSeconds(400))?.vehicleId).isEqualTo("B")
     }
 
     @Test
@@ -108,14 +125,14 @@ class TripClaimsTest {
     }
 
     @Test
-    fun `record of an unmatched or stale state releases the claim`() {
+    fun `record of a trip-less state releases the claim, but a stale state with a trip keeps it`() {
         val claims = TripClaims.of(listOf(state("A", 1), state("B", 2)), 300)
 
-        claims.record(state("A", 1, matched = false))
-        claims.record(state("B", 2, stale = true))
+        claims.record(state("A", null, matched = false, stale = true))
+        claims.record(state("B", 2, matched = false, stale = true))
 
         assertThat(claims.holderOf(1, "Z", t0)).isNull()
-        assertThat(claims.holderOf(2, "Z", t0)).isNull()
+        assertThat(claims.holderOf(2, "Z", t0)?.vehicleId).isEqualTo("B")
     }
 
     @Test
