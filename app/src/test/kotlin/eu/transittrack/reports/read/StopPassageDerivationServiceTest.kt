@@ -148,6 +148,7 @@ class StopPassageDerivationServiceTest(
     private val frequencyDate: LocalDate = LocalDate.of(2026, 9, 23)
     private val frequencyRunsDate: LocalDate = LocalDate.of(2026, 9, 24)
     private val vehicleLabelDate: LocalDate = LocalDate.of(2026, 9, 25)
+    private val nullAdherenceDate: LocalDate = LocalDate.of(2026, 9, 26)
 
     @BeforeAll
     fun setup() {
@@ -486,6 +487,12 @@ class StopPassageDerivationServiceTest(
         insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 12), 2, 20, vehicleLabel = "PY4652R(pks194)")
         insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 22), 3, 10)
         insertMatch("bus-label-stray", vehicleLabelDate, ts(vehicleLabelDate, 8, 25), 3, 15, vehicleLabel = "stray")
+
+        // nullAdherenceDate: bus-null's matches all have a null stored adherence (beyond +-7200 s or
+        // uncomputable), so on the scheduled trip T1 none of them is plausible.
+        insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 5), 1, null)
+        insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 12), 2, null)
+        insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 22), 3, null)
     }
 
     @AfterAll
@@ -716,6 +723,12 @@ class StopPassageDerivationServiceTest(
         assertThat(passages.map { it.vehicleId }.toSet()).isEqualTo(setOf("bus-f1", "bus-f2"))
         assertThat(passages.single { it.vehicleId == "bus-f1" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(30)
         assertThat(passages.single { it.vehicleId == "bus-f2" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(0)
+    }
+
+    @Test
+    fun `scheduled trip matches without adherence are dropped`() {
+        assertThat(derivation.derive("g", nullAdherenceDate, nullAdherenceDate, tripId = "T1")).isEmpty()
+        assertThat(derivation.derive("g", nullAdherenceDate, nullAdherenceDate)).isEmpty()
     }
 
     @Test
