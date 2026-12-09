@@ -12,7 +12,7 @@ import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
 import DateRangeInput from '~/components/reports/DateRangeInput.vue'
 import AdherenceProfile from '~/components/charts/AdherenceProfile.vue'
 import { adherenceBadge, formatAdherence, signedAdherence } from '~/utils/adherence'
-import { DEFAULT_THRESHOLDS, classifyAdherence } from '~/utils/routeAdherenceReport'
+import { DEFAULT_THRESHOLDS, classifyAdherence, vehicleName } from '~/utils/routeAdherenceReport'
 import { isValidAdherenceRange } from '~/utils/adherenceReport'
 import { occupancyLabel } from '~/utils/vehicleTelemetry'
 import { formatHm } from '~/utils/tripFilters'
@@ -191,10 +191,15 @@ function adherenceTextClass(sec: number | null): string {
   }
 }
 
+interface DayVehicle {
+  id: string
+  name: string
+}
+
 interface DayGroup {
   date: string
   rows: ReportRow[]
-  vehicles: string[]
+  vehicles: DayVehicle[]
   direction: number | null
   observed: number
   onTimePct: number
@@ -203,13 +208,20 @@ interface DayGroup {
   maxEarlySec: number
 }
 
+/** One entry per distinct vehicle id (identity), carrying the fleet name for display. */
+function uniqueVehicles(list: ReportRow[]): DayVehicle[] {
+  const byId = new Map<string, DayVehicle>()
+  for (const r of list) if (!byId.has(r.vehicleId)) byId.set(r.vehicleId, { id: r.vehicleId, name: vehicleName(r) })
+  return [...byId.values()]
+}
+
 function summarize(date: string, list: ReportRow[]): DayGroup {
   const seen = list.filter((r) => r.adherenceSec != null)
   const secs = seen.map((r) => r.adherenceSec as number)
   return {
     date,
     rows: list,
-    vehicles: [...new Set(list.map((r) => r.vehicleId))],
+    vehicles: uniqueVehicles(list),
     direction: list[0]?.direction ?? null,
     observed: seen.length,
     onTimePct: secs.length ? (secs.filter((x) => classifyAdherence(x, TH) === 'onTime').length / secs.length) * 100 : 0,
@@ -428,7 +440,7 @@ const onTimeTone = computed(() =>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-default pb-2">
               <h3 class="text-base font-semibold">{{ day.date }}</h3>
               <span class="flex items-center gap-1.5 text-sm text-muted">
-                <UIcon name="i-lucide-bus" class="size-4" />{{ day.vehicles.join(', ') }}
+                <UIcon name="i-lucide-bus" class="size-4" />{{ day.vehicles.map((v) => v.name).join(', ') }}
               </span>
               <span v-if="day.direction != null" class="text-sm text-muted">{{ $t('reports.route.direction', { n: day.direction }) }}</span>
               <span class="ml-auto text-sm tabular-nums text-muted">
@@ -468,7 +480,7 @@ const onTimeTone = computed(() =>
                   <td class="py-1.5">
                     {{ r.stopName ?? r.stopId }}<span class="ml-2 text-xs text-dimmed">{{ $t('reports.route.idPrefix') }} {{ r.stopId }}</span>
                   </td>
-                  <td v-if="day.vehicles.length > 1" class="py-1.5">{{ r.vehicleId }}</td>
+                  <td v-if="day.vehicles.length > 1" class="py-1.5">{{ vehicleName(r) }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.scheduledSec) }}</td>
                   <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.observedSec) }}</td>
                   <td class="py-1.5 text-right">

@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service
 
 import eu.transittrack.ConditionalOnRole
 import eu.transittrack.Role
+import eu.transittrack.avl.AvlProperties
 import eu.transittrack.avl.ingest.AvlOccupancyStatus
 import eu.transittrack.avl.match.AvlMatchContextFactory
 import eu.transittrack.avl.match.TemporalMatcher
@@ -38,6 +39,9 @@ import eu.transittrack.schedule.model.StopPathRepository
  */
 private const val TERMINAL_STOP_TOLERANCE_M = 20.0
 
+/** One vehicle's share of one trip execution: `(tripRowId, serviceDate, vehicleId)`. */
+private typealias VehicleRunKey = Triple<Long, LocalDate, String>
+
 /**
  * Derives per-stop schedule adherence ("stop passages") from persisted AVL [VehicleMatch] history
  * - on demand, per query, with no new persisted table. For every scheduled stop of every trip
@@ -48,6 +52,18 @@ private const val TERMINAL_STOP_TOLERANCE_M = 20.0
  * computed and persisted per AVL ping during live matching: this service only reuses that stored
  * value for whichever match is picked as the observed passage of a stop.
  *
+ * **One plausible vehicle per trip execution**: feeds without trip descriptors can briefly match a
+ * stray vehicle to a trip, so a trip execution `(tripRowId, serviceDate)` may carry matches from
+ * several vehicles. Only plausible matches are used ([isPlausible]: within the configured
+ * `transittrack.avl.match.max-early-sec` / `max-late-sec` bounds, the same values the inference
+ * matcher uses, applied here to every match regardless of how it was matched, so
+ * descriptor-matched observations beyond them - typically layover pings far before departure -
+ * are excluded from reports too), and, for a trip with a clock-time schedule, only
+ * the primary vehicle's ([primaryOf]): most plausible matches, then most distinct `stopPathIndex`
+ * values, then the smallest `vehicleId`. A trip execution with no plausible match produces no
+ * passages at all. Frequency-based and unscheduled trips ([hasClockSchedule]) are exempt from both
+ * rules: they run several times a day, so every vehicle group is kept.
+ *
  * Known Phase 1 limitations (not bugs - deliberately out of scope for this task):
  * - **Cross-midnight trips**: a trip execution is grouped by its *inferred* `serviceDate`
  *   ([inferServiceDate]), and the final result is filtered to `[startDate, endDate]` by that same
@@ -56,12 +72,15 @@ private const val TERMINAL_STOP_TOLERANCE_M = 20.0
  *   the "other side" of midnight from its trip's inferred service date can therefore come back as
  *   unreached (`null`) instead of populated when queried right at a range boundary. That is a
  *   missing-data outcome, not a corrupted one, and deep overnight-trip handling is a non-goal of
- *   this phase.
+ *   this phase. For the same reason the primary vehicle is chosen from the matches inside the
+ *   query's fetch window, so for a run spanning midnight two queries with different date ranges can
+ *   pick different primaries.
  * - **Frequency-based trips**: a single `trip_row_id` that runs multiple times in a day (GTFS
- *   `frequencies.txt`) is not specially handled - grouping by `(tripRowId, serviceDate, vehicleId)`
- *   happens to separate most such re-runs when different vehicles serve them, but two runs of the
- *   same frequency-based trip by the *same* vehicle on the same day would still collapse into one
- *   group. Not addressed in Phase 1.
+ *   `frequencies.txt`) is only partly handled: it keeps one group per vehicle (exempt from the
+ *   one-vehicle rule above), which separates re-runs served by different vehicles, but two runs
+ *   of the same frequency-based trip by the *same* vehicle on the same day still collapse into one
+ *   group, and a stray vehicle briefly matched to such a trip is not dropped. Not addressed in
+ *   Phase 1.
  * - **Revision drift (route/trip id resolution only)**: resolving a `routeId`/`tripId` filter to
  *   trip row ids (via [RevisionResolver]) still always uses the feed's *currently active*
  *   revision, so a `routeId`/`tripId` that only existed in an older revision (and not the current
@@ -83,6 +102,7 @@ class StopPassageDerivationService(
     private val stops: StopRepository,
     private val revisionResolver: RevisionResolver,
     private val matchContextFactory: AvlMatchContextFactory,
+    private val props: AvlProperties,
 ) {
     fun derive(
         feedCode: String,
@@ -141,16 +161,11 @@ class StopPassageDerivationService(
 
         fun tripFor(tripRowId: Long): Trip? = tripCache.getOrPut(tripRowId) { trips.findById(tripRowId) }
 
-        data class ResolvedMatch(
-            val match: VehicleMatch,
-            val trip: Trip,
-            val serviceDate: LocalDate,
-        )
-
         val resolved =
             matches.mapNotNull { match ->
                 val report = reportsById[match.avlReportId] ?: return@mapNotNull null
                 val trip = tripFor(match.tripRowId) ?: return@mapNotNull null
+                if (!isPlausible(match, trip)) return@mapNotNull null
                 val serviceDate = inferServiceDate(report, trip.startTimeSec, zone)
                 ResolvedMatch(match, trip, serviceDate)
             }
@@ -161,7 +176,18 @@ class StopPassageDerivationService(
 
         return resolved
             .groupBy { Triple(it.trip.id!!, it.serviceDate, it.match.vehicleId) }
-            .flatMap { (key, group) ->
+            .entries
+            .groupBy { (key, _) -> key.first to key.second }
+            .values
+            .flatMap { groups ->
+                // Every group of one trip execution shares its trip.
+                val trip = groups
+                    .first()
+                    .value
+                    .first()
+                    .trip
+                if (hasClockSchedule(trip)) listOf(primaryOf(groups)) else groups
+            }.flatMap { (key, group) ->
                 val (tripRowId, serviceDate, vehicleId) = key
                 val trip = group.first().trip
                 val tripPatternId = trip.tripPatternId ?: return@flatMap emptyList()
@@ -188,6 +214,14 @@ class StopPassageDerivationService(
                     }
 
                 val sortedMatches = group.map { it.match }.sortedBy { it.ts }
+                // The fleet name can change mid-run (e.g. a renamed Traccar device): the newest one wins.
+                val vehicleLabel =
+                    group
+                        .mapNotNull { reportsById[it.match.avlReportId] }
+                        .filter { it.vehicleLabel != null }
+                        .maxByOrNull { it.ts }
+                        ?.vehicleLabel
+
                 // A VehicleMatch's stopPathIndex is the SpatialMatcher-reported segment the vehicle
                 // was traveling on at ping time, not the stop it had arrived at: because
                 // PatternGeometry.endOfPath(i) = stopPathCumM[i+1], stop k physically sits at
@@ -253,6 +287,7 @@ class StopPassageDerivationService(
                         observedSec = observedMatch?.let { TemporalMatcher.toServiceSeconds(it.ts, zone, serviceDate) },
                         adherenceSec = observedMatch?.scheduleAdherenceSec,
                         vehicleId = vehicleId,
+                        vehicleLabel = vehicleLabel,
                         direction = trip.directionId,
                         occupancyStatus =
                             observedMatch?.let { reportsById[it.avlReportId]?.occupancyStatus }?.let {
@@ -267,4 +302,50 @@ class StopPassageDerivationService(
             // calendar-date range so such a group never leaks into an adjacent day's query.
             .filter { it.serviceDate >= startDate && it.serviceDate <= endDate }
     }
+
+    /** One AVL match, with its trip and the service date of the trip execution it belongs to. */
+    private data class ResolvedMatch(
+        val match: VehicleMatch,
+        val trip: Trip,
+        val serviceDate: LocalDate,
+    )
+
+    /**
+     * Whether [match] is plausibly a vehicle running [trip]: always for frequency-based and
+     * unscheduled trips (they have no clock-time schedule to be off), otherwise only when its
+     * adherence is known and within `[-match.maxEarlySec, match.maxLateSec]` - the same configured
+     * values the inference matcher uses, applied to every match whatever matcher produced it.
+     */
+    private fun isPlausible(
+        match: VehicleMatch,
+        trip: Trip,
+    ): Boolean {
+        if (!hasClockSchedule(trip)) return true
+        val adherence = match.scheduleAdherenceSec ?: return false
+        return adherence >= -props.match.maxEarlySec && adherence <= props.match.maxLateSec
+    }
+
+    /**
+     * Whether [trip] has a clock-time schedule: not frequency-based and not unscheduled. Only such a
+     * trip runs once per service date, so only its trip execution is reduced to one vehicle; a
+     * frequency-based or unscheduled trip legitimately runs several times a day, usually on
+     * different vehicles, and every one of those vehicle groups is kept.
+     */
+    private fun hasClockSchedule(trip: Trip): Boolean = trip.frequencyBased != true && trip.noSchedule != true
+
+    /**
+     * The primary vehicle's group among one scheduled trip execution's per-vehicle [groups] (all
+     * plausible matches): the most matches, then the most distinct `stopPathIndex` values, then the smallest
+     * `vehicleId` (string order), so the choice never depends on row order.
+     */
+    private fun primaryOf(groups: List<Map.Entry<VehicleRunKey, List<ResolvedMatch>>>): Map.Entry<VehicleRunKey, List<ResolvedMatch>> =
+        groups.minWith(
+            compareByDescending<Map.Entry<VehicleRunKey, List<ResolvedMatch>>> { it.value.size }
+                .thenByDescending { group ->
+                    group.value
+                        .map { it.match.stopPathIndex }
+                        .distinct()
+                        .size
+                }.thenBy { it.key.third },
+        )
 }

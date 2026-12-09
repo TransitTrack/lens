@@ -23,6 +23,7 @@ import {
   summarizePassages,
   type AdherenceSummaryRow,
   type StopPassageRef,
+  vehicleName,
 } from '~/utils/routeAdherenceReport'
 
 interface ReportFilters {
@@ -69,11 +70,8 @@ const tab = ref<ReportTab>('stops')
 // them are still rendered for print. `null` = the first direction that has data.
 const selectedDirection = ref<number | null>(null)
 const onlyDeviations = ref(false)
-// Stop rows whose early/late trips are unfolded; keyed by direction:stopPathIndex:stopId.
+// Stop rows whose early/late trips are unfolded; keyed by the row's `key` (direction:stopId#occurrence).
 const expandedStops = ref<Record<string, boolean>>({})
-function stopKey(direction: number, s: { stopPathIndex: number; stopId: string }) {
-  return `${direction}:${s.stopPathIndex}:${s.stopId}`
-}
 function toggleStop(key: string) {
   expandedStops.value = { ...expandedStops.value, [key]: !expandedStops.value[key] }
 }
@@ -282,7 +280,7 @@ function tripLink(ref: StopPassageRef) {
 }
 
 function pillLabel(ref: StopPassageRef) {
-  return `${ref.tripId} (${formatHm(ref.scheduledSec)}) ${signedAdherence(ref.adherenceSec)} · ${ref.vehicleId}`
+  return `${ref.tripId} (${formatHm(ref.scheduledSec)}) ${signedAdherence(ref.adherenceSec)} · ${vehicleName(ref)}`
 }
 
 function downloadCsv() {
@@ -625,11 +623,11 @@ async function printPdf() {
                   </tr>
                 </thead>
                 <tbody>
-                  <template v-for="(s, i) in visibleStops(d.stops)" :key="stopKey(d.direction, s)">
+                  <template v-for="(s, i) in visibleStops(d.stops)" :key="s.key">
                     <tr
                       class="border-b border-default"
                       :class="s.early.length + s.late.length ? 'cursor-pointer hover:bg-elevated/40' : ''"
-                      @click="s.early.length + s.late.length && toggleStop(stopKey(d.direction, s))"
+                      @click="s.early.length + s.late.length && toggleStop(s.key)"
                     >
                       <td class="py-1.5 text-muted tabular-nums">{{ i + 1 }}</td>
                       <td class="py-1.5">
@@ -651,11 +649,11 @@ async function printPdf() {
                           v-if="s.early.length + s.late.length"
                           name="i-lucide-chevron-down"
                           class="size-4 text-muted transition-transform"
-                          :class="{ 'rotate-180': expandedStops[stopKey(d.direction, s)] }"
+                          :class="{ 'rotate-180': expandedStops[s.key] }"
                         />
                       </td>
                     </tr>
-                    <tr v-if="s.early.length + s.late.length" :class="expandedStops[stopKey(d.direction, s)] ? '' : 'hidden print:table-row'" class="border-b border-default bg-elevated/20">
+                    <tr v-if="s.early.length + s.late.length" :class="expandedStops[s.key] ? '' : 'hidden print:table-row'" class="border-b border-default bg-elevated/20">
                       <td />
                       <td colspan="7" class="py-1.5">
                         <div class="flex flex-wrap gap-1.5">

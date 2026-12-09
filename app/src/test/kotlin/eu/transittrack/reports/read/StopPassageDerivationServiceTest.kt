@@ -82,6 +82,20 @@ import eu.transittrack.support.PostgresPerClassTest
  *   the arrival at stop 1; only a later ping with stopPathIndex > 1 may be.
  * - [revisionDriftDate]: a trip matched under a non-active GTFS revision must still resolve its
  *   schedule/stop-path lookups against that trip's OWN revision, not the feed's current one.
+ *
+ * **One plausible vehicle per run**: a match is plausible when its trip is frequency-based or
+ * unscheduled, or its adherence lies within `[-match.maxEarlySec, match.maxLateSec]` (defaults
+ * 1200 / 3600). Each run `(trip, serviceDate)` keeps only its primary vehicle: most plausible
+ * matches, then most distinct stopPathIndex values, then the smallest vehicleId.
+ * - [oneVehicleDate]: bus-real (4 matches) and bus-stray (1 match) on the same run.
+ * - [implausibleOnlyDate]: bus-x's only matches are 6862 s early.
+ * - [implausiblePrimaryDate]: bus-real's first ping is 9000 s late, its later ones plausible.
+ * - [tieDistinctDate]: bus-b and bus-a have 2 matches each, bus-b at more distinct stops.
+ * - [tieVehicleIdDate]: bus-d and bus-c have 1 match each at the same stop.
+ * - [countOverDistinctDate]: bus-many has more matches, bus-spread more distinct stops.
+ * - [implausibleNotCountedDate]: bus-noisy has more matches, but only one of them plausible.
+ * - [frequencyDate]: on frequency-based T5, bus-freq-a's matches are far off the clock schedule.
+ * - [frequencyRunsDate]: two vehicles each run frequency-based T5 once; both runs are real.
  */
 @SpringBootTest(
     classes = [eu.transittrack.Application::class],
@@ -104,6 +118,7 @@ class StopPassageDerivationServiceTest(
     @Autowired val gtfsFeeds: GtfsFeedRepository,
     @Autowired val gtfsRevisions: GtfsRevisionRepository,
     @Autowired val tripPatterns: TripPatternRepository,
+    @Autowired val adherence: AdherenceReadService,
 ) : PostgresPerClassTest() {
     @TestConfiguration(proxyBeanMethods = false)
     class Stub {
@@ -123,6 +138,17 @@ class StopPassageDerivationServiceTest(
     private val revisionDriftDate: LocalDate = LocalDate.of(2026, 9, 13)
     private val terminalDate: LocalDate = LocalDate.of(2026, 9, 14)
     private val terminalShortDate: LocalDate = LocalDate.of(2026, 9, 15)
+    private val oneVehicleDate: LocalDate = LocalDate.of(2026, 9, 16)
+    private val implausibleOnlyDate: LocalDate = LocalDate.of(2026, 9, 17)
+    private val implausiblePrimaryDate: LocalDate = LocalDate.of(2026, 9, 18)
+    private val tieDistinctDate: LocalDate = LocalDate.of(2026, 9, 19)
+    private val tieVehicleIdDate: LocalDate = LocalDate.of(2026, 9, 20)
+    private val countOverDistinctDate: LocalDate = LocalDate.of(2026, 9, 21)
+    private val implausibleNotCountedDate: LocalDate = LocalDate.of(2026, 9, 22)
+    private val frequencyDate: LocalDate = LocalDate.of(2026, 9, 23)
+    private val frequencyRunsDate: LocalDate = LocalDate.of(2026, 9, 24)
+    private val vehicleLabelDate: LocalDate = LocalDate.of(2026, 9, 25)
+    private val nullAdherenceDate: LocalDate = LocalDate.of(2026, 9, 26)
 
     @BeforeAll
     fun setup() {
@@ -164,11 +190,12 @@ class StopPassageDerivationServiceTest(
             descTripId: String = "T1",
             descRouteId: String = "RA",
             occupancyStatus: Int? = null,
+            vehicleLabel: String? = null,
         ): Long =
             reports
                 .save(
                     AvlReportRow(
-                        feedCode = feed.code, vehicleId = vehicleId, vehicleLabel = null, ts = at,
+                        feedCode = feed.code, vehicleId = vehicleId, vehicleLabel = vehicleLabel, ts = at,
                         lat = 51.1, lon = 17.0, bearing = null, speedMps = null, odometerM = null,
                         descTripId = descTripId, descRouteId = descRouteId, descDirectionId = 0,
                         descStartDate = descStartDate, descStartTimeSec = null,
@@ -192,8 +219,9 @@ class StopPassageDerivationServiceTest(
             descRouteId: String = "RA",
             distanceAlongTripM: Double = 0.0,
             occupancyStatus: Int? = null,
+            vehicleLabel: String? = null,
         ) {
-            val reportId = avlReport(vehicleId, at, descStartDate, descTripId, descRouteId, occupancyStatus)
+            val reportId = avlReport(vehicleId, at, descStartDate, descTripId, descRouteId, occupancyStatus, vehicleLabel)
             vehicleMatches.save(
                 VehicleMatch(
                     avlReportId = reportId, feedCode = feed.code, vehicleId = vehicleId, ts = at,
@@ -368,6 +396,103 @@ class StopPassageDerivationServiceTest(
         // NOT be mistaken for reaching the final scheduled stop - the vehicle has only just entered
         // the last stop path, not reached its end, so stop 3 must stay unreached (null).
         insertMatch("bus-7", terminalShortDate, ts(terminalShortDate, 8, 19), 3, -10)
+
+        // oneVehicleDate: bus-real runs T1 end to end (4 matches, the last one at the pattern's
+        // end); bus-stray was briefly matched to the same run (1 match). Only bus-real is kept.
+        insertMatch("bus-real", oneVehicleDate, ts(oneVehicleDate, 7, 59), 1, 30)
+        insertMatch("bus-real", oneVehicleDate, ts(oneVehicleDate, 8, 9), 2, 20)
+        insertMatch("bus-real", oneVehicleDate, ts(oneVehicleDate, 8, 19), 3, 10)
+        insertMatch(
+            "bus-real", oneVehicleDate, ts(oneVehicleDate, 8, 29), 3, 0,
+            distanceAlongTripM = t1TotalLengthM,
+        )
+        insertMatch("bus-stray", oneVehicleDate, ts(oneVehicleDate, 8, 10), 2, 40)
+
+        // implausibleOnlyDate: bus-x's only matches are 6862 s early, beyond match.maxEarlySec.
+        insertMatch("bus-x", implausibleOnlyDate, ts(implausibleOnlyDate, 8, 0), 1, -6862)
+        insertMatch("bus-x", implausibleOnlyDate, ts(implausibleOnlyDate, 8, 10), 2, -6862)
+
+        // implausiblePrimaryDate: bus-real's first ping (idx 1) is 9000 s late, beyond
+        // match.maxLateSec. Unfiltered, it would be the earliest match and observe stop 0.
+        insertMatch("bus-real", implausiblePrimaryDate, ts(implausiblePrimaryDate, 8, 5), 1, 9000)
+        insertMatch("bus-real", implausiblePrimaryDate, ts(implausiblePrimaryDate, 8, 12), 2, 20)
+        insertMatch("bus-real", implausiblePrimaryDate, ts(implausiblePrimaryDate, 8, 22), 3, 10)
+
+        // tieDistinctDate: 2 matches each; bus-b at 2 distinct stop-path indexes, bus-a at 1.
+        // bus-a sorts first by vehicleId, so only the distinct-stop rule picks bus-b.
+        insertMatch("bus-a", tieDistinctDate, ts(tieDistinctDate, 8, 8), 2, 10)
+        insertMatch("bus-a", tieDistinctDate, ts(tieDistinctDate, 8, 9), 2, 15)
+        insertMatch("bus-b", tieDistinctDate, ts(tieDistinctDate, 7, 59), 1, 5)
+        insertMatch("bus-b", tieDistinctDate, ts(tieDistinctDate, 8, 10), 2, 25)
+
+        // tieVehicleIdDate: 1 match each at the same index; bus-d reports first, bus-c wins on
+        // vehicleId order.
+        insertMatch("bus-d", tieVehicleIdDate, ts(tieVehicleIdDate, 8, 0), 1, 0)
+        insertMatch("bus-c", tieVehicleIdDate, ts(tieVehicleIdDate, 8, 1), 1, 60)
+
+        // countOverDistinctDate: bus-many has 3 matches at 1 index, bus-spread 2 matches at 2
+        // indexes. The match count decides first.
+        insertMatch("bus-many", countOverDistinctDate, ts(countOverDistinctDate, 8, 0), 1, 0)
+        insertMatch("bus-many", countOverDistinctDate, ts(countOverDistinctDate, 8, 1), 1, 60)
+        insertMatch("bus-many", countOverDistinctDate, ts(countOverDistinctDate, 8, 2), 1, 120)
+        insertMatch("bus-spread", countOverDistinctDate, ts(countOverDistinctDate, 7, 59), 1, 5)
+        insertMatch("bus-spread", countOverDistinctDate, ts(countOverDistinctDate, 8, 10), 2, 25)
+
+        // implausibleNotCountedDate: bus-noisy has 4 matches but only 1 plausible; bus-steady has
+        // 2 plausible ones. Only plausible matches count towards the primary vehicle.
+        insertMatch("bus-noisy", implausibleNotCountedDate, ts(implausibleNotCountedDate, 8, 0), 1, 5000)
+        insertMatch("bus-noisy", implausibleNotCountedDate, ts(implausibleNotCountedDate, 8, 5), 2, 5000)
+        insertMatch("bus-noisy", implausibleNotCountedDate, ts(implausibleNotCountedDate, 8, 15), 3, -5000)
+        insertMatch("bus-noisy", implausibleNotCountedDate, ts(implausibleNotCountedDate, 8, 20), 3, 30)
+        insertMatch("bus-steady", implausibleNotCountedDate, ts(implausibleNotCountedDate, 7, 59), 1, 10)
+        insertMatch("bus-steady", implausibleNotCountedDate, ts(implausibleNotCountedDate, 8, 10), 2, 20)
+
+        // frequencyDate: T5 is frequency-based (frequencies.txt), so its clock schedule says
+        // nothing about adherence and no match of it is implausible. bus-freq-a has 2 matches
+        // that would be implausible on a scheduled trip, bus-freq-b 1 plausible match; both are
+        // kept (frequency-based runs keep every vehicle).
+        val t5 = trips.findByTripId(ctx.revisionId, "T5")!!
+        check(t5.frequencyBased == true) { "fixture: T5 must be frequency-based" }
+        insertMatch(
+            "bus-freq-a", frequencyDate, ts(frequencyDate, 8, 0), 1, -6862,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch(
+            "bus-freq-a", frequencyDate, ts(frequencyDate, 8, 1), 1, -6800,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch(
+            "bus-freq-b", frequencyDate, ts(frequencyDate, 8, 2), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+
+        // frequencyRunsDate: T5 runs every 15 minutes, so bus-f2 (2 matches) and bus-f1 (1 match)
+        // each served a run of their own. Neither is a stray: both must be reported.
+        insertMatch(
+            "bus-f2", frequencyRunsDate, ts(frequencyRunsDate, 8, 0), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch(
+            "bus-f2", frequencyRunsDate, ts(frequencyRunsDate, 8, 5), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch(
+            "bus-f1", frequencyRunsDate, ts(frequencyRunsDate, 8, 15), 1, 30,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+
+        // vehicleLabelDate: bus-label's 3 reports carry the labels "old", "PY4652R(pks194)" and none,
+        // oldest first. bus-label-stray (1 match, dropped) carries the newest label of the run.
+        insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 5), 1, 30, vehicleLabel = "old")
+        insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 12), 2, 20, vehicleLabel = "PY4652R(pks194)")
+        insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 22), 3, 10)
+        insertMatch("bus-label-stray", vehicleLabelDate, ts(vehicleLabelDate, 8, 25), 3, 15, vehicleLabel = "stray")
+
+        // nullAdherenceDate: bus-null's matches all have a null stored adherence (beyond +-7200 s or
+        // uncomputable), so on the scheduled trip T1 none of them is plausible.
+        insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 5), 1, null)
+        insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 12), 2, null)
+        insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 22), 3, null)
     }
 
     @AfterAll
@@ -524,5 +649,114 @@ class StopPassageDerivationServiceTest(
         val lastStop = passages.single { it.stopPathIndex == 3 }
         assertThat(lastStop.observedSec).isNull()
         assertThat(lastStop.adherenceSec).isNull()
+    }
+
+    @Test
+    fun `a second vehicle with fewer matches on the same run is dropped`() {
+        val passages = derivation.derive("g", oneVehicleDate, oneVehicleDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleId }).isEqualTo(List(4) { "bus-real" })
+        assertThat(passages.sortedBy { it.stopPathIndex }.map { it.adherenceSec }).isEqualTo(listOf(30, 20, 10, 0))
+    }
+
+    @Test
+    fun `run whose only vehicle is implausible produces no passages`() {
+        assertThat(derivation.derive("g", implausibleOnlyDate, implausibleOnlyDate, tripId = "T1")).isEmpty()
+        assertThat(derivation.derive("g", implausibleOnlyDate, implausibleOnlyDate)).isEmpty()
+    }
+
+    @Test
+    fun `implausible matches of the primary vehicle are ignored`() {
+        val passages = derivation.derive("g", implausiblePrimaryDate, implausiblePrimaryDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        val stop0 = passages.single { it.stopPathIndex == 0 }
+        assertThat(stop0.observedSec).isNull()
+        assertThat(stop0.adherenceSec).isNull()
+        assertThat(passages.single { it.stopPathIndex == 1 }.adherenceSec).isEqualTo(20)
+        assertThat(passages.single { it.stopPathIndex == 2 }.adherenceSec).isEqualTo(10)
+    }
+
+    @Test
+    fun `equal plausible counts pick the vehicle with more distinct stops, then the smaller vehicleId`() {
+        val byDistinct = derivation.derive("g", tieDistinctDate, tieDistinctDate, tripId = "T1")
+        assertThat(byDistinct).hasSize(4)
+        assertThat(byDistinct.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-b"))
+
+        val byVehicleId = derivation.derive("g", tieVehicleIdDate, tieVehicleIdDate, tripId = "T1")
+        assertThat(byVehicleId).hasSize(4)
+        assertThat(byVehicleId.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-c"))
+        assertThat(byVehicleId.single { it.stopPathIndex == 0 }.adherenceSec).isEqualTo(60)
+    }
+
+    @Test
+    fun `more plausible matches outrank more distinct stops`() {
+        val passages = derivation.derive("g", countOverDistinctDate, countOverDistinctDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-many"))
+    }
+
+    @Test
+    fun `implausible matches do not count towards the primary vehicle`() {
+        val passages = derivation.derive("g", implausibleNotCountedDate, implausibleNotCountedDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-steady"))
+        assertThat(passages.sortedBy { it.stopPathIndex }.map { it.adherenceSec }).isEqualTo(listOf(10, 20, null, null))
+    }
+
+    @Test
+    fun `frequency-based trips keep matches whatever their adherence`() {
+        val passages = derivation.derive("g", frequencyDate, frequencyDate, tripId = "T5")
+
+        val busA = passages.filter { it.vehicleId == "bus-freq-a" }
+        assertThat(busA.map { it.stopPathIndex }).isEqualTo(listOf(0, 1))
+        assertThat(busA.single { it.stopPathIndex == 0 }.adherenceSec).isEqualTo(-6862)
+    }
+
+    @Test
+    fun `frequency-based trip runs keep every vehicle`() {
+        val passages = derivation.derive("g", frequencyRunsDate, frequencyRunsDate, tripId = "T5")
+
+        assertThat(passages.map { it.vehicleId }.toSet()).isEqualTo(setOf("bus-f1", "bus-f2"))
+        assertThat(passages.single { it.vehicleId == "bus-f1" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(30)
+        assertThat(passages.single { it.vehicleId == "bus-f2" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(0)
+    }
+
+    @Test
+    fun `scheduled trip matches without adherence are dropped`() {
+        assertThat(derivation.derive("g", nullAdherenceDate, nullAdherenceDate, tripId = "T1")).isEmpty()
+        assertThat(derivation.derive("g", nullAdherenceDate, nullAdherenceDate)).isEmpty()
+    }
+
+    @Test
+    fun `passages carry the newest non-null vehicle label of the run`() {
+        val passages = derivation.derive("g", vehicleLabelDate, vehicleLabelDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-label"))
+        assertThat(passages.map { it.vehicleLabel }).isEqualTo(List(4) { "PY4652R(pks194)" })
+    }
+
+    @Test
+    fun `passages of a run whose reports carry no vehicle label have a null label`() {
+        val passages = derivation.derive("g", completeDate, completeDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleLabel }).isEqualTo(List(4) { null })
+    }
+
+    @Test
+    fun `summaries count only the primary vehicle`() {
+        val summaries =
+            adherence
+                .allTripsAdherence("g", null, oneVehicleDate.toString(), oneVehicleDate.toString())
+                .filter { it.tripId == "T1" }
+
+        // bus-real observes all 4 stops; bus-stray's lone match would add a fifth sample.
+        assertThat(summaries).hasSize(1)
+        assertThat(summaries.single().sampleCount).isEqualTo(4)
     }
 }

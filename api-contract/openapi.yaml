@@ -7006,6 +7006,11 @@ components:
           type: string
           description: The vehicle that served this trip execution; shared by every passage in the group even when observedSec
             is null.
+        vehicleLabel:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Fleet name of the vehicle (e.g. the Traccar device name), or null if the feed reports none.
         direction:
           anyOf:
           - type: integer
