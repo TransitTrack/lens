@@ -417,7 +417,8 @@
       "actualVsSchedule": "rzeczywiście vs rozkład",
       "noComputation": "brak jeszcze obliczeń",
       "noScheduleComparison": "Brak porównania z rozkładem",
-      "vsPrediction": "wobec prognozy {value}"
+      "vsPrediction": "wobec prognozy {value}",
+      "openHistory": "Otwórz w historii pojazdu"
     },
     "strip": {
       "aria": "Postęp kursu: minięte przystanki {passed} z {total}, {adherence}",

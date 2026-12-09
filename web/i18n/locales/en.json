@@ -417,7 +417,8 @@
       "actualVsSchedule": "actual vs schedule",
       "noComputation": "no computation yet",
       "noScheduleComparison": "No schedule comparison",
-      "vsPrediction": "vs prediction {value}"
+      "vsPrediction": "vs prediction {value}",
+      "openHistory": "Open in vehicle history"
     },
     "strip": {
       "aria": "Trip progress: {passed} of {total} stops passed, {adherence}",

@@ -417,7 +417,8 @@
       "actualVsSchedule": "real față de orar",
       "noComputation": "încă nu a fost calculat",
       "noScheduleComparison": "Fără comparație cu orarul",
-      "vsPrediction": "față de predicție {value}"
+      "vsPrediction": "față de predicție {value}",
+      "openHistory": "Deschide în istoricul vehiculului"
     },
     "strip": {
       "aria": "Progresul cursei: {passed} din {total} stații parcurse, {adherence}",
