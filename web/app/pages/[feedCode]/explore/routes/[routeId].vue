@@ -189,7 +189,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
       id="route-detail-splitter"
       :orientation="splitterOrientation"
       :items="splitterItems"
-      class="h-full min-h-0 w-full"
+      class="app-frame h-full min-h-0 w-full"
     >
       <template #details>
         <aside class="flex h-full w-full flex-col gap-3 overflow-y-auto p-4">

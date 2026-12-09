@@ -112,7 +112,7 @@ function pct(sec: number): number {
 
     <template v-else-if="block">
       <section class="grid sm:grid-cols-2 xl:grid-cols-4" :aria-label="t('explore.block.summary')">
-        <div class="border border-default bg-elevated/35 p-4">
+        <div class="border border-default bg-(--app-surface) p-4">
           <div
             class="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-dimmed"
           >
@@ -122,7 +122,7 @@ function pct(sec: number): number {
             {{ block.serviceId }}
           </p>
         </div>
-        <div class="border border-default bg-elevated/35 p-4">
+        <div class="border border-default bg-(--app-surface) p-4">
           <div
             class="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-dimmed"
           >
@@ -135,7 +135,7 @@ function pct(sec: number): number {
             {{ secToHm(block.startTimeSec) }}–{{ secToHm(block.endTimeSec) }}
           </p>
         </div>
-        <div class="border border-default bg-elevated/35 p-4">
+        <div class="border border-default bg-(--app-surface) p-4">
           <div
             class="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-dimmed"
           >
@@ -144,7 +144,7 @@ function pct(sec: number): number {
           <p class="mt-2 text-lg font-semibold text-highlighted">{{ block.tripCount }}</p>
           <p class="mt-0.5 text-xs text-muted">{{ t('explore.block.revenueLegs') }}</p>
         </div>
-        <div class="border border-default bg-elevated/35 p-4">
+        <div class="border border-default bg-(--app-surface) p-4">
           <div
             class="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-dimmed"
           >
@@ -155,7 +155,7 @@ function pct(sec: number): number {
         </div>
       </section>
 
-      <section class="border border-default bg-elevated/35 p-4" aria-labelledby="duty-composition">
+      <section class="border border-default bg-(--app-surface) p-4" aria-labelledby="duty-composition">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 id="duty-composition" class="text-sm font-semibold text-highlighted">
@@ -188,7 +188,7 @@ function pct(sec: number): number {
       </section>
 
       <section
-        class="overflow-scroll border border-default bg-elevated/35"
+        class="overflow-scroll border border-default bg-(--app-surface)"
         aria-labelledby="trip-sequence"
       >
         <div class="flex items-center justify-between border-b border-default px-4 py-3">

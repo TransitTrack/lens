@@ -45,7 +45,7 @@ const exColumns = computed<TableColumn<Exception>[]>(() => [
     <template #toolbar>
       <ExploreToolbar :show-agency="false" />
     </template>
-    <div class="border border-default p-4">
+    <div class="app-frame p-4">
       <div class="text-sm font-medium text-muted">{{ t('explore.calendar.services') }}</div>
       <div v-if="loading && !calendars.length" class="flex flex-col gap-2">
         <USkeleton v-for="i in 4" :key="i" class="h-12 w-full" />

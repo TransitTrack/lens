@@ -182,7 +182,7 @@ function routeTripCount(b: Block, routeId: string): number {
       <ExploreToolbar :agencies="agencies" />
     </template>
 
-    <section class="overflow-hidden border border-default bg-elevated/20">
+    <section class="app-frame">
       <div class="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
         <UInput
           v-model="search"
@@ -233,7 +233,7 @@ function routeTripCount(b: Block, routeId: string): number {
       <USkeleton v-for="i in 8" :key="i" class="h-10 w-full" />
     </div>
 
-    <section v-else class="overflow-hidden border border-default">
+    <section v-else class="app-frame">
       <div
         class="flex items-center justify-between border-b border-default bg-elevated/30 px-4 py-2.5"
       >
