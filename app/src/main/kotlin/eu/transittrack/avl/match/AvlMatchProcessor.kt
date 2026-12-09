@@ -89,6 +89,11 @@ class AvlMatchProcessor(
      * most one vehicle. In a batch spanning several polls a vehicle can see another vehicle's newer
      * state; `match.claimMaxAgeSec` bounds how far apart those reports can be. A trusted descriptor is
      * the feed's word, so TRUST_DESCRIPTOR feeds keep no claims.
+     *
+     * The batch is ordered by `vehicleId, ts`, so while a backlog exceeds one batch each vehicle is
+     * processed through its whole backlog before the next one. Claims then rarely overlap in time,
+     * and matching falls back to the behaviour without claims, plus the plausibility bounds
+     * (`match.maxEarlySec`, `match.maxLateSec`).
      */
     private fun processFeed(feedCode: String): Int {
         val startedAt = Instant.now()

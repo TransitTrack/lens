@@ -144,6 +144,10 @@ explicitly if you don't want any AVL beans created at all.
 | `match.candidate-lead-sec` | `600` | How long before a trip's scheduled start it becomes a candidate (`FULL_INFERENCE`) |
 | `match.candidate-time-slack-sec` | `1800` | How long after a trip's scheduled end it stays a candidate (`FULL_INFERENCE`) |
 | `match.max-first-stop-lateness-sec` | `600` | A vehicle still at a trip's first stop this long after its departure is dropped from that trip (`FULL_INFERENCE`) |
+| `match.claim-max-age-sec` | `300` | Another vehicle's claim on a trip counts only if its last report is within this many seconds of the challenger's (inference, one vehicle per trip) |
+| `match.takeover-margin-sec` | `300` | A vehicle takes a scheduled trip another vehicle holds only if its absolute adherence plus this margin is at most the holder's (inference, one vehicle per trip) |
+| `match.max-early-sec` | `1200` | Drop a scheduled trip the vehicle would be more than this early for; frequency-based and unscheduled trips are exempt (`FULL_INFERENCE`) |
+| `match.max-late-sec` | `3600` | Drop a scheduled trip the vehicle would be more than this late for; frequency-based and unscheduled trips are exempt (`FULL_INFERENCE`) |
 | `match.match-interval-ms` | `5000` | `AvlMatchProcessor` per-feed fixed delay |
 | `match.claim-batch-size` | `500` | Max `PENDING` `avl_report` rows claimed per feed per cycle |
 | `match.reassign-hysteresis` | `0.15` | Score margin protecting the incumbent trip from churn (`FULL_INFERENCE`) |
