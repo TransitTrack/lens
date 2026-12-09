@@ -29,9 +29,9 @@ import eu.transittrack.avl.ingest.AvlOccupancyStatus
  * **One vehicle per scheduled trip execution**: for a trip with a clock-time schedule, derivation
  * emits at most one [StopPassage] per `(tripId, serviceDate, stopPathIndex)`. When several
  * vehicles were matched to the same trip execution, only the plausible matches (adherence within
- * the live matcher's `match.maxEarlySec` / `match.maxLateSec` bounds) of the primary vehicle are
- * used: the one with the most plausible matches, then the most distinct `stopPathIndex` values,
- * then the smallest `vehicleId`. A trip execution with no plausible match produces no passages. On
+ * the configured `match.maxEarlySec` / `match.maxLateSec` bounds, applied to every match however
+ * it was matched) of the primary vehicle are used: the one with the most plausible matches, then
+ * the most distinct `stopPathIndex` values, then the smallest `vehicleId`. A trip execution with no plausible match produces no passages. On
  * a vehicle swap mid-trip, the stops served by the other vehicle stay unobserved (`null`).
  * Frequency-based and unscheduled trips run several times a day, so they keep one set of passages
  * per vehicle, with every match counted whatever its adherence.

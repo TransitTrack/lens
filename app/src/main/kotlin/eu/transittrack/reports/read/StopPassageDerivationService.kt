@@ -54,8 +54,11 @@ private typealias VehicleRunKey = Triple<Long, LocalDate, String>
  *
  * **One plausible vehicle per trip execution**: feeds without trip descriptors can briefly match a
  * stray vehicle to a trip, so a trip execution `(tripRowId, serviceDate)` may carry matches from
- * several vehicles. Only plausible matches are used ([isPlausible]: within the live matcher's own
- * `match.maxEarlySec`/`match.maxLateSec` bounds), and, for a trip with a clock-time schedule, only
+ * several vehicles. Only plausible matches are used ([isPlausible]: within the configured
+ * `transittrack.avl.match.max-early-sec` / `max-late-sec` bounds, the same values the inference
+ * matcher uses, applied here to every match regardless of how it was matched, so
+ * descriptor-matched observations beyond them - typically layover pings far before departure -
+ * are excluded from reports too), and, for a trip with a clock-time schedule, only
  * the primary vehicle's ([primaryOf]): most plausible matches, then most distinct `stopPathIndex`
  * values, then the smallest `vehicleId`. A trip execution with no plausible match produces no
  * passages at all. Frequency-based and unscheduled trips ([hasClockSchedule]) are exempt from both
@@ -69,7 +72,9 @@ private typealias VehicleRunKey = Triple<Long, LocalDate, String>
  *   the "other side" of midnight from its trip's inferred service date can therefore come back as
  *   unreached (`null`) instead of populated when queried right at a range boundary. That is a
  *   missing-data outcome, not a corrupted one, and deep overnight-trip handling is a non-goal of
- *   this phase.
+ *   this phase. For the same reason the primary vehicle is chosen from the matches inside the
+ *   query's fetch window, so for a run spanning midnight two queries with different date ranges can
+ *   pick different primaries.
  * - **Frequency-based trips**: a single `trip_row_id` that runs multiple times in a day (GTFS
  *   `frequencies.txt`) is only partly handled: it keeps one group per vehicle (exempt from the
  *   one-vehicle rule above), which separates re-runs served by different vehicles, but two runs
@@ -308,8 +313,8 @@ class StopPassageDerivationService(
     /**
      * Whether [match] is plausibly a vehicle running [trip]: always for frequency-based and
      * unscheduled trips (they have no clock-time schedule to be off), otherwise only when its
-     * adherence is known and within `[-match.maxEarlySec, match.maxLateSec]` - the bounds the live
-     * matcher uses to drop a trip as a candidate.
+     * adherence is known and within `[-match.maxEarlySec, match.maxLateSec]` - the same configured
+     * values the inference matcher uses, applied to every match whatever matcher produced it.
      */
     private fun isPlausible(
         match: VehicleMatch,
