@@ -84,10 +84,11 @@ class AvlMatchProcessor(
     /**
      * Claims and processes one feed's own PENDING batch. Returns the number of reports processed.
      *
-     * Vehicles are matched one after another against a shared [TripClaims] map, seeded from
-     * `vehicle_state` and updated after every report, so a trip is held by at most one vehicle. In a
-     * batch spanning several polls a vehicle can see another vehicle's newer state;
-     * `match.claimMaxAgeSec` bounds how far apart those reports can be.
+     * On inferring feeds, vehicles are matched one after another against a shared [TripClaims] map,
+     * seeded from `vehicle_state` and updated after every report, so an inferred trip is held by at
+     * most one vehicle. In a batch spanning several polls a vehicle can see another vehicle's newer
+     * state; `match.claimMaxAgeSec` bounds how far apart those reports can be. A trusted descriptor is
+     * the feed's word, so TRUST_DESCRIPTOR feeds keep no claims.
      */
     private fun processFeed(feedCode: String): Int {
         val startedAt = Instant.now()
@@ -111,7 +112,16 @@ class AvlMatchProcessor(
 
         val vehiclesForFeed = batch.groupBy { it.vehicleId }
         val vehiclesPreviousStates = vehicleStates.findByFeedCode(feed.code).associateBy { it.vehicleId }
-        val claims = TripClaims.of(vehiclesPreviousStates.values, cfg.claimMaxAgeSec)
+        val claims =
+            when (feed.assignmentMode) {
+                AvlAssignmentMode.FULL_INFERENCE, AvlAssignmentMode.DESCRIPTOR_THEN_INFER -> {
+                    TripClaims.of(vehiclesPreviousStates.values, cfg.claimMaxAgeSec)
+                }
+
+                AvlAssignmentMode.TRUST_DESCRIPTOR -> {
+                    TripClaims.NONE
+                }
+            }
         val stats = BatchProcessingStats(feed)
         var processed = 0
 
@@ -235,10 +245,12 @@ class AvlMatchProcessor(
 
                 MatchOutcome.Failed -> {
                     val failures = (prev?.consecutiveFailures ?: 0) + 1
-                    // A trip another vehicle has since taken over is dropped at once, not kept stale.
-                    val cleared =
-                        failures >= cfg.unmatchAfterFailures ||
+                    // On a fully inferring feed, a trip another vehicle has since taken over is dropped at
+                    // once, not kept stale. A descriptor trip may be legitimately shared, so it isn't.
+                    val takenOver =
+                        feed.assignmentMode == AvlAssignmentMode.FULL_INFERENCE &&
                             prev?.tripRowId?.let { claims.holderOf(it, report.vehicleId, report.ts) } != null
+                    val cleared = failures >= cfg.unmatchAfterFailures || takenOver
                     stateUpserts.add(
                         VehicleStateUpsert(
                             feedCode = feed.code,

@@ -143,12 +143,13 @@ class AvlMatchProcessorTest(
         vehicleId: String,
         p: Point,
         at: Instant,
+        descTripId: String? = null,
     ) {
         reports.save(
             AvlReportRow(
                 feedCode = feedRow().code, vehicleId = vehicleId, vehicleLabel = null, ts = at,
                 lat = p.lat, lon = p.lon, bearing = null, speedMps = null, odometerM = null,
-                descTripId = null, descRouteId = null, descDirectionId = null,
+                descTripId = descTripId, descRouteId = null, descDirectionId = null,
                 descStartDate = LocalDate.of(2026, 9, 7), descStartTimeSec = null,
                 descScheduleRelationship = null, currentStopSequence = null, currentStopId = null,
                 currentStatus = null, occupancyStatus = null, congestionLevel = null,
@@ -263,6 +264,47 @@ class AvlMatchProcessorTest(
     ): Point = geom.line.pointAt(geom.stopPathCumM[k + 1])
 
     private fun stateOf(vehicleId: String) = vehicleStates.findByFeedCodeAndVehicleId(feedRow().code, vehicleId)!!
+
+    private fun useAssignmentMode(mode: AvlAssignmentMode) {
+        feeds.save(feedRow().apply { assignmentMode = mode })
+    }
+
+    /**
+     * Both vehicles report `descTripId = T1`, so the descriptor puts both on T1: `bus-x` on schedule
+     * at S2, `bus-y` nine minutes early at S3. Then `bus-y` sends a report off the route, which fails.
+     * Its trip is the feed's word and `bus-x` legitimately shares it, so the failure must not drop it
+     * before `unmatchAfterFailures`.
+     */
+    private fun assertSharedDescriptorTripSurvivesAFailure(mode: AvlAssignmentMode) {
+        useAssignmentMode(mode)
+        val (trip, geom) = t1Geom()
+        val mid = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        insertReport("bus-x", stopPoint(geom, 1), ts(8, 10), descTripId = "T1")
+        processor.processBatch()
+        insertReport("bus-y", stopPoint(geom, 2), ts(8, 11), descTripId = "T1")
+        processor.processBatch()
+        assertThat(stateOf("bus-x").tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-y").tripRowId).isEqualTo(trip.id)
+
+        insertReport("bus-y", Point(mid.lat + 0.05, mid.lon + 0.05), ts(8, 12), descTripId = "T1")
+        processor.processBatch()
+
+        val y = stateOf("bus-y")
+        assertThat(y.matched).isFalse()
+        assertThat(y.stale).isTrue()
+        assertThat(y.consecutiveFailures).isEqualTo(1)
+        assertThat(y.tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-x").tripRowId).isEqualTo(trip.id)
+    }
+
+    @Test
+    fun `on a trusted-descriptor feed a failed report keeps a shared trip until unmatchAfterFailures`() =
+        assertSharedDescriptorTripSurvivesAFailure(AvlAssignmentMode.TRUST_DESCRIPTOR)
+
+    @Test
+    fun `on a descriptor-then-infer feed a failed report keeps a shared trip until unmatchAfterFailures`() =
+        assertSharedDescriptorTripSurvivesAFailure(AvlAssignmentMode.DESCRIPTOR_THEN_INFER)
 
     /**
      * T1 runs S1 08:00, S2 08:10, S3 08:20, S4 08:30. `bus-stray` claims T1 at S3 twelve minutes
