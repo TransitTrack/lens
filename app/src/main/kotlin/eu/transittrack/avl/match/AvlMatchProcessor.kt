@@ -286,10 +286,11 @@ class AvlMatchProcessor(
 
         /**
          * Whether another vehicle has since taken over [prev]'s trip, so a failed report drops it at
-         * once instead of keeping it stale. Only on fully inferring feeds (a descriptor trip may be
-         * legitimately shared) and only for scheduled trips: the matcher never holds frequency-based
-         * or unscheduled trips against another vehicle, so vehicles may share them. A trip that can't
-         * be found is not dropped.
+         * once instead of keeping it stale. Which feeds hold trips at all is decided where [claims]
+         * are built (TRUST_DESCRIPTOR feeds get [TripClaims.NONE], so never drop here). Only scheduled
+         * trips: the matcher never holds frequency-based or unscheduled trips against another vehicle,
+         * so vehicles may share them. A trip the report's own descriptor names is the feed's word and
+         * may be legitimately shared, so it is kept. A trip that can't be found is not dropped.
          */
         private fun takenOver(
             report: AvlReportRow,
@@ -297,11 +298,12 @@ class AvlMatchProcessor(
             ctx: AvlMatchContext,
             claims: TripClaims,
         ): Boolean {
-            if (feed.assignmentMode != AvlAssignmentMode.FULL_INFERENCE) return false
             val tripRowId = prev?.tripRowId ?: return false
             if (claims.holderOf(tripRowId, report.vehicleId, report.ts) == null) return false
             val trip = ctx.trip(tripRowId) ?: return false
-            return trip.frequencyBased != true && trip.noSchedule != true
+            if (trip.frequencyBased == true || trip.noSchedule == true) return false
+            val descTripRowId = report.descTripId?.let { ctx.tripByGtfsId(it) }?.id
+            return descTripRowId != tripRowId
         }
 
         fun flush() {

@@ -366,6 +366,25 @@ class AvlMatchProcessorTest(
     }
 
     @Test
+    fun `on a descriptor-then-infer feed without descriptors a displaced vehicle that fails drops the trip at once`() {
+        // No report carries a descriptor, so every match comes from the inference fallback.
+        useAssignmentMode(AvlAssignmentMode.DESCRIPTOR_THEN_INFER)
+        val t1 = strayThenRealOnT1()
+        val (_, geom) = t1Geom()
+
+        insertReport("bus-stray", stopPoint(geom, 2), ts(8, 10))
+        processor.processBatch()
+
+        val stray = stateOf("bus-stray")
+        assertThat(stray.matched).isFalse()
+        assertThat(stray.stale).isTrue()
+        assertThat(stray.consecutiveFailures).isEqualTo(1)
+        assertThat(stray.tripRowId).isNull()
+        assertThat(stray.scheduleAdherenceSec).isNull()
+        assertThat(stateOf("bus-real").tripRowId).isEqualTo(t1)
+    }
+
+    @Test
     fun `a failed report keeps a frequency trip another vehicle shares until unmatchAfterFailures`() {
         // T5 is frequency-based and stored with its template run as 00:00–00:10 service time, which
         // makes it the only candidate around 00:05.
