@@ -147,6 +147,7 @@ class StopPassageDerivationServiceTest(
     private val implausibleNotCountedDate: LocalDate = LocalDate.of(2026, 9, 22)
     private val frequencyDate: LocalDate = LocalDate.of(2026, 9, 23)
     private val frequencyRunsDate: LocalDate = LocalDate.of(2026, 9, 24)
+    private val vehicleLabelDate: LocalDate = LocalDate.of(2026, 9, 25)
 
     @BeforeAll
     fun setup() {
@@ -188,11 +189,12 @@ class StopPassageDerivationServiceTest(
             descTripId: String = "T1",
             descRouteId: String = "RA",
             occupancyStatus: Int? = null,
+            vehicleLabel: String? = null,
         ): Long =
             reports
                 .save(
                     AvlReportRow(
-                        feedCode = feed.code, vehicleId = vehicleId, vehicleLabel = null, ts = at,
+                        feedCode = feed.code, vehicleId = vehicleId, vehicleLabel = vehicleLabel, ts = at,
                         lat = 51.1, lon = 17.0, bearing = null, speedMps = null, odometerM = null,
                         descTripId = descTripId, descRouteId = descRouteId, descDirectionId = 0,
                         descStartDate = descStartDate, descStartTimeSec = null,
@@ -216,8 +218,9 @@ class StopPassageDerivationServiceTest(
             descRouteId: String = "RA",
             distanceAlongTripM: Double = 0.0,
             occupancyStatus: Int? = null,
+            vehicleLabel: String? = null,
         ) {
-            val reportId = avlReport(vehicleId, at, descStartDate, descTripId, descRouteId, occupancyStatus)
+            val reportId = avlReport(vehicleId, at, descStartDate, descTripId, descRouteId, occupancyStatus, vehicleLabel)
             vehicleMatches.save(
                 VehicleMatch(
                     avlReportId = reportId, feedCode = feed.code, vehicleId = vehicleId, ts = at,
@@ -476,6 +479,13 @@ class StopPassageDerivationServiceTest(
             "bus-f1", frequencyRunsDate, ts(frequencyRunsDate, 8, 15), 1, 30,
             tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
         )
+
+        // vehicleLabelDate: bus-label's 3 reports carry the labels "old", "PY4652R(pks194)" and none,
+        // oldest first. bus-label-stray (1 match, dropped) carries the newest label of the run.
+        insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 5), 1, 30, vehicleLabel = "old")
+        insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 12), 2, 20, vehicleLabel = "PY4652R(pks194)")
+        insertMatch("bus-label", vehicleLabelDate, ts(vehicleLabelDate, 8, 22), 3, 10)
+        insertMatch("bus-label-stray", vehicleLabelDate, ts(vehicleLabelDate, 8, 25), 3, 15, vehicleLabel = "stray")
     }
 
     @AfterAll
@@ -706,6 +716,23 @@ class StopPassageDerivationServiceTest(
         assertThat(passages.map { it.vehicleId }.toSet()).isEqualTo(setOf("bus-f1", "bus-f2"))
         assertThat(passages.single { it.vehicleId == "bus-f1" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(30)
         assertThat(passages.single { it.vehicleId == "bus-f2" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(0)
+    }
+
+    @Test
+    fun `passages carry the newest non-null vehicle label of the run`() {
+        val passages = derivation.derive("g", vehicleLabelDate, vehicleLabelDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-label"))
+        assertThat(passages.map { it.vehicleLabel }).isEqualTo(List(4) { "PY4652R(pks194)" })
+    }
+
+    @Test
+    fun `passages of a run whose reports carry no vehicle label have a null label`() {
+        val passages = derivation.derive("g", completeDate, completeDate, tripId = "T1")
+
+        assertThat(passages).hasSize(4)
+        assertThat(passages.map { it.vehicleLabel }).isEqualTo(List(4) { null })
     }
 
     @Test

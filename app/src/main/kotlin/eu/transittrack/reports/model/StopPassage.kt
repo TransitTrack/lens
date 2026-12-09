@@ -48,6 +48,11 @@ data class StopPassage(
     val observedSec: Int?,
     val adherenceSec: Int?,
     val vehicleId: String,
+    /**
+     * Fleet name of [vehicleId] (e.g. the Traccar device name): the newest non-null `vehicleLabel`
+     * among the AVL reports of this passage's run, or `null` if none carries one.
+     */
+    val vehicleLabel: String?,
     val direction: Int?,
     val occupancyStatus: AvlOccupancyStatus?,
 )

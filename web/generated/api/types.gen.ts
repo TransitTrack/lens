@@ -1475,6 +1475,10 @@ export type StopPassage = {
      */
     vehicleId: string;
     /**
+     * Fleet name of the vehicle (e.g. the Traccar device name), or null if the feed reports none.
+     */
+    vehicleLabel?: string | null;
+    /**
      * The trip's GTFS directionId, constant across every passage of this trip execution.
      */
     direction?: number | null;

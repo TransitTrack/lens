@@ -145,7 +145,8 @@ class ReportsRestController(
     private fun passage(p: eu.transittrack.reports.model.StopPassage) =
         StopPassage(
             tripId = p.tripId, routeId = p.routeId, serviceDate = p.serviceDate.toString(), stopId = p.stopId,
-            stopPathIndex = p.stopPathIndex, vehicleId = p.vehicleId, blockId = p.blockId, stopName = p.stopName,
+            stopPathIndex = p.stopPathIndex, vehicleId = p.vehicleId, vehicleLabel = p.vehicleLabel, blockId = p.blockId,
+            stopName = p.stopName,
             scheduledSec = p.scheduledSec, observedSec = p.observedSec, adherenceSec = p.adherenceSec,
             direction = p.direction, occupancyStatus = p.occupancyStatus?.let { AvlOccupancyStatus.valueOf(it.name) },
         )

@@ -209,6 +209,14 @@ class StopPassageDerivationService(
                     }
 
                 val sortedMatches = group.map { it.match }.sortedBy { it.ts }
+                // The fleet name can change mid-run (e.g. a renamed Traccar device): the newest one wins.
+                val vehicleLabel =
+                    group
+                        .mapNotNull { reportsById[it.match.avlReportId] }
+                        .filter { it.vehicleLabel != null }
+                        .maxByOrNull { it.ts }
+                        ?.vehicleLabel
+
                 // A VehicleMatch's stopPathIndex is the SpatialMatcher-reported segment the vehicle
                 // was traveling on at ping time, not the stop it had arrived at: because
                 // PatternGeometry.endOfPath(i) = stopPathCumM[i+1], stop k physically sits at
@@ -274,6 +282,7 @@ class StopPassageDerivationService(
                         observedSec = observedMatch?.let { TemporalMatcher.toServiceSeconds(it.ts, zone, serviceDate) },
                         adherenceSec = observedMatch?.scheduleAdherenceSec,
                         vehicleId = vehicleId,
+                        vehicleLabel = vehicleLabel,
                         direction = trip.directionId,
                         occupancyStatus =
                             observedMatch?.let { reportsById[it.avlReportId]?.occupancyStatus }?.let {
