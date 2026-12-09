@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import NotificationsButton from '~/components/shell/NotificationsButton.vue'
-
 withDefaults(
   defineProps<{
     title?: string
@@ -38,9 +36,12 @@ const containerClass = 'max-w-(--app-content-max-w)'
 </script>
 
 <template>
+  <!-- Without a header the content starts under the transparent navbar: overlays pinned to its top
+       (map toolbox, board panel) offset themselves by --app-chrome-top to clear its controls. -->
   <div
     class="app-page relative"
     :class="fullBleed ? 'flex min-h-0 flex-1 flex-col' : 'flex flex-1 flex-col'"
+    :style="{ '--app-chrome-top': title || hasHeader ? '0px' : 'var(--app-navbar-h)' }"
   >
     <div v-if="title || hasHeader" class="app-page__header shrink-0">
       <UContainer
@@ -62,9 +63,6 @@ const containerClass = 'max-w-(--app-content-max-w)'
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <slot name="actions" />
-          <div class="hidden shrink-0 lg:block">
-            <NotificationsButton />
-          </div>
         </div>
       </UContainer>
     </div>

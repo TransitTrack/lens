@@ -178,10 +178,11 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
             />
 
             <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto] md:items-end">
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.stop') }}
                 <USelectMenu
                   v-model="filters.stopId"
+                  class="w-full"
                   data-testid="report-stop"
                   :items="stopItems"
                   value-key="value"

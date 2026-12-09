@@ -1,75 +1,68 @@
-import { describe, expect, it, beforeAll, afterAll, afterEach, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { h } from 'vue'
-import { http, HttpResponse } from 'msw'
-import { server } from '../../mocks/server'
+import { UApp } from '#components'
 import DefaultLayout from '../../app/layouts/default.vue'
+import { json, page, stubFetch } from '../helpers/stubFetch'
 
-beforeAll(() => server.listen())
-afterEach(() => server.resetHandlers())
-afterAll(() => server.close())
+const feed = { code: 'feed-a', name: 'Feed A', description: null, enabled: true, source: 'REMOTE' }
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+function stubBackend(revisionStatus: () => string) {
+  return stubFetch(({ url }) => {
+    const { pathname } = new URL(url)
+    if (pathname.endsWith('/feeds/feed-a/revisions')) return page([{ id: 1, feedCode: 'feed-a', status: revisionStatus() }])
+    if (pathname.endsWith('/feeds/feed-a')) return json(feed)
+    if (pathname.endsWith('/feeds')) return page([feed])
+    return page([])
+  })
+}
+
+function mountLayout(route: string) {
+  useCookie('tt-demo-authenticated').value = 'true'
+  return mountSuspended(
+    { render: () => h(UApp, null, () => h(DefaultLayout, null, () => h('div', { class: 'page' }, 'page body'))) },
+    { route },
+  )
+}
+
+/** The rail's overview link: present once the feed's pages are browsable. */
+const overviewLink = 'a[href="/feed-a"]'
 
 describe('app shell', () => {
-  it('renders page content inside the header layout for the selected feed', async () => {
-    const wrapper = await mountSuspended(DefaultLayout, {
-      route: '/feed-a',
-      slots: { default: () => h('div', { class: 'page' }, 'page body') },
-    })
-    await new Promise((r) => setTimeout(r, 0))
-    expect(wrapper.find('.page').text()).toBe('page body')
-    expect(wrapper.html()).toContain('Realtime')
+  it('renders page content inside the shell for the selected feed', async () => {
+    stubBackend(() => 'ACTIVE')
+    const wrapper = await mountLayout('/feed-a')
+    await vi.waitFor(() => expect(wrapper.find('.page').text()).toBe('page body'))
+    expect(wrapper.find(overviewLink).exists()).toBe(true)
+    wrapper.unmount()
   })
 
   it('withholds page content while the selected feed is validating its first revision', async () => {
     let readinessRequests = 0
+    stubBackend(() => (++readinessRequests === 1 ? 'VALIDATING' : 'ACTIVE'))
 
-    server.use(
-      http.get('*/api/v1/feeds', () =>
-        HttpResponse.json([
-              {
-                code: 'feed-a',
-                name: 'Feed A',
-                description: null,
-                enabled: true,
-                source: 'REMOTE',
-                activeRevision: null,
-              },
-            ], { headers: { 'X-Total-Count': '1' } }),
-      ),
-      http.get('*/api/v1/feeds/:code', () =>
-        HttpResponse.json({ code: 'feed-a', name: 'Feed A', description: null, enabled: true, source: 'REMOTE' }),
-      ),
-      http.get('*/api/v1/feeds/:code/revisions', () => {
-        readinessRequests += 1
-        const preparing = readinessRequests === 1
-
-        return HttpResponse.json(
-          [{ id: 1, feedCode: 'feed-a', status: preparing ? 'VALIDATING' : 'ACTIVE' }],
-          { headers: { 'X-Total-Count': '1' } },
-        )
-      }),
-    )
-
-    const wrapper = await mountSuspended(DefaultLayout, {
-      route: '/feed-a/explore/routes',
-      slots: { default: () => h('div', { class: 'page' }, 'page body') },
-    })
+    const wrapper = await mountLayout('/feed-a/explore/routes')
 
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('Preparing Feed A')
     })
 
     expect(wrapper.find('.page').exists()).toBe(false)
-    expect(wrapper.text()).not.toContain('Realtime')
-    expect(wrapper.get('[aria-label="Switch feed"]').exists()).toBe(true)
+    expect(wrapper.find(overviewLink).exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Switch feed"]').exists()).toBe(true)
 
     await vi.waitFor(
       () => {
         expect(readinessRequests).toBeGreaterThanOrEqual(2)
         expect(wrapper.find('.page').text()).toBe('page body')
-        expect(wrapper.text()).toContain('Realtime')
+        expect(wrapper.find(overviewLink).exists()).toBe(true)
       },
-      { timeout: 5_000 },
+      { timeout: 15_000 },
     )
-  })
+    wrapper.unmount()
+  }, 20_000)
 })

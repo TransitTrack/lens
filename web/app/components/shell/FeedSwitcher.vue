@@ -12,14 +12,6 @@ const { t } = useI18n()
 const { feeds, selectedFeed } = useFeeds()
 const { isFeedSwitcherOpen } = useDashboard()
 
-function dotColor(f: {
-  hasRealtime: boolean
-  realtimeHealthy: boolean
-}): 'success' | 'warning' | 'neutral' {
-  if (!f.hasRealtime) return 'neutral'
-  return f.realtimeHealthy ? 'success' : 'warning'
-}
-
 function dotClass(f: { hasRealtime: boolean; realtimeHealthy: boolean }) {
   if (!f.hasRealtime) return 'bg-dimmed'
   return f.realtimeHealthy ? 'bg-success' : 'bg-warning'
@@ -34,40 +26,50 @@ function statusLabel(f: { hasRealtime: boolean; realtimeHealthy: boolean }) {
 <template>
   <UPopover
     v-model:open="isFeedSwitcherOpen"
-    :content="{ side: 'bottom', align: 'start', collisionPadding: 12 }"
+    :content="{ side: collapsed ? 'right' : 'bottom', align: 'start', collisionPadding: 12 }"
     :ui="{ content: 'w-72' }"
   >
+    <!-- Collapsed rail: the accent mark itself opens the switcher; the chip shows realtime health. -->
     <UButton
       v-if="collapsed"
-      color="neutral"
-      variant="ghost"
-      size="xs"
+      color="primary"
+      variant="solid"
       square
       :aria-label="$t('feedSwitcher.switchFeed')"
-      class="data-[state=open]:bg-elevated"
+      class="relative size-9 justify-center rounded-[10px]"
     >
-      <UChip v-if="selectedFeed" :color="dotColor(selectedFeed)" inset>
-        <UIcon name="i-lucide-rss" class="size-4 shrink-0" />
-      </UChip>
-      <UIcon v-else name="i-lucide-rss" class="size-4 shrink-0" />
+      <UIcon name="i-lucide-route" class="size-[18px] shrink-0" />
+      <!-- On the button's corner, ringed in the sidebar's surface, so it never covers the glyph. -->
+      <span
+        v-if="selectedFeed"
+        class="absolute -top-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-(--app-surface)"
+        :class="dotClass(selectedFeed)"
+        aria-hidden="true"
+      />
     </UButton>
 
     <UButton
       v-else
+      color="neutral"
       variant="ghost"
-      trailing-icon="i-lucide-chevrons-up-down"
       block
-      class="justify-start data-[state=open]:bg-elevated"
-      :ui="{ trailingIcon: 'ms-auto text-dimmed' }"
+      class="h-auto justify-start gap-2.5 rounded-[10px] px-2 py-1.5 font-normal data-[state=open]:bg-elevated"
     >
+      <span
+        class="flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-primary text-inverted"
+      >
+        <UIcon name="i-lucide-route" class="size-[18px]" />
+      </span>
       <span class="min-w-0 flex-1 text-left">
-        <span class="block truncate text-sm font-medium text-highlighted">
+        <span class="block truncate text-sm font-semibold text-highlighted">
           {{ selectedFeed?.name ?? $t('feedSwitcher.selectFeed') }}
         </span>
-        <span v-if="selectedFeed" class="block truncate text-[10px] text-dimmed">
-          {{ selectedFeed.code }} · {{ statusLabel(selectedFeed) }}
+        <span v-if="selectedFeed" class="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+          <span class="size-1.5 shrink-0 rounded-full" :class="dotClass(selectedFeed)" />
+          <span class="truncate">{{ selectedFeed.code }} · {{ statusLabel(selectedFeed) }}</span>
         </span>
       </span>
+      <UIcon name="i-lucide-chevrons-up-down" class="size-4 shrink-0 text-dimmed" />
     </UButton>
 
     <template #content="{ close }">

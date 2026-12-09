@@ -4,18 +4,35 @@
 @import 'tailwindcss';
 @import '@nuxt/ui';
 
+/* Foundations (UI refresh): Inter for text, JetBrains Mono for IDs; one blue accent on quiet zinc neutrals. */
 @theme static {
-  --font-sans: 'Outfit', sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 }
 
+/* Nuxt UI declares its tokens inside a cascade layer; these unlayered overrides win in both modes, so
+ * `.dark` below restates the dark values it must keep. */
 :root {
   --ui-container: 100%;
+  /* Accent #2563EB (blue-600), one step deeper than Nuxt UI's default for contrast on white. */
+  --ui-primary: var(--ui-color-primary-600);
+  /* Secondary text #52525B and labels #71717A: one step darker than the defaults, for contrast. */
+  --ui-text-muted: var(--ui-color-neutral-600);
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  /* Height of the transparent navbar that floats over every page (see layouts/default.vue). */
+  --app-navbar-h: 3.5rem;
   --app-content-max-w: 96rem;
   --app-page-gutter: clamp(1rem, 2vw, 2rem);
   --app-page-space: clamp(1rem, 1.5vw, 1.5rem);
-  --app-canvas: var(--ui-bg);
+  /* Ground (#F4F4F5) behind the page; Surface (#FFFFFF) for the sidebar, header, cards and sections. */
+  --app-canvas: var(--ui-color-neutral-100);
+  --app-surface: var(--ui-bg);
   --app-rail: var(--ui-border, #e4e4e7);
+  /* Adherence status: hue and lightness both differ, so the scale reads without colour too. */
+  --app-adherence-early: #0e7490;
+  --app-adherence-on-time: #a1a1aa;
+  --app-adherence-late: #ea580c;
+  --app-adherence-very-late: #9a3412;
   --map-popup-bg: #fff;
   --map-popup-text: #18181b;
   --map-popup-muted: #52525b;
@@ -24,8 +41,16 @@
 }
 
 .dark {
-  --app-canvas: var(--ui-bg);
+  --ui-primary: var(--ui-color-primary-400);
+  --ui-text-muted: var(--ui-color-neutral-400);
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --app-canvas: var(--ui-color-neutral-950);
+  --app-surface: var(--ui-bg);
   --app-rail: var(--ui-border, #27272a);
+  --app-adherence-early: #22d3ee;
+  --app-adherence-on-time: #71717a;
+  --app-adherence-late: #f97316;
+  --app-adherence-very-late: #fdba74;
   --map-popup-bg: #18181b;
   --map-popup-text: #fafafa;
   --map-popup-muted: #a1a1aa;
@@ -48,13 +73,15 @@ body {
 }
 
 .app-page__header {
+  /* The header's surface runs up under the transparent navbar; its title starts below the floating controls. */
+  padding-top: var(--app-navbar-h);
   border-bottom: 1px solid var(--app-rail);
-  background: var(--app-canvas);
+  background: var(--app-surface);
 }
 
 .app-page__toolbar {
   border-bottom: 1px solid var(--app-rail);
-  background: var(--app-canvas);
+  background: var(--app-surface);
 }
 
 .app-page__content {
@@ -74,13 +101,13 @@ body {
 .app-section {
   overflow: hidden;
   border: 1px solid var(--app-rail);
-  background: var(--app-canvas);
+  background: var(--app-surface);
 }
 
 .app-frame {
   overflow: hidden;
   border: 1px solid var(--app-rail);
-  background: var(--app-canvas);
+  background: var(--app-surface);
 }
 
 .app-section__header {
@@ -99,7 +126,7 @@ body {
 .app-section__footer {
   padding: 0.75rem 1.125rem;
   border-top: 1px solid var(--app-rail);
-  background: var(--app-canvas);
+  background: var(--app-surface);
 }
 
 .app-page-state {
@@ -108,7 +135,7 @@ body {
   place-items: center;
   border: 1px dashed var(--app-rail);
   border-radius: 0.375rem;
-  background: var(--app-canvas);
+  background: var(--app-surface);
   padding: clamp(1.5rem, 5vw, 4rem) 1.5rem;
   text-align: center;
 }

@@ -253,10 +253,11 @@ const toneChips = computed(() => [
             />
 
             <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto] md:items-end">
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('reports.filters.routeOptional') }}
                 <USelectMenu
                   v-model="filters.routeId"
+                  class="w-full"
                   data-testid="report-route"
                   :items="annotateRoutes(routeItems)"
                   value-key="value"

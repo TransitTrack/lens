@@ -175,10 +175,11 @@ function tripLink(r: TripAdherenceSummary) {
               :description="blocksError.message"
             />
             <div v-else class="grid gap-3 md:grid-cols-[minmax(16rem,1fr)_auto] md:items-end">
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('reports.filters.block') }}
                 <USelectMenu
                   v-model="filters.blockId"
+                  class="w-full"
                   data-testid="report-block"
                   :items="blockItems"
                   value-key="value"
