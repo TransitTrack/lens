@@ -420,7 +420,8 @@ const groups = computed(() => [
       :min-size="13"
       :max-size="22"
       :ui="{
-        root: 'bg-(--app-surface)',
+        root: 'app-sidebar border-e-0',
+        content: 'app-sidebar',
         header: 'h-auto! min-h-(--ui-header-height) shrink-0 px-3 pt-3.5 pb-0',
         body: 'gap-3.5 px-3 py-3.5',
         footer: 'flex-col items-stretch border-t border-default px-3 py-2.5',

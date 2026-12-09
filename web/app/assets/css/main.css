@@ -58,6 +58,36 @@
   --map-popup-hover: #27272a;
 }
 
+/* Sidebar: a deep-blue band in the accent's own hue. Nuxt UI's neutral tokens are restated on it, so
+ * everything inside (feed switcher, search, navigation, user menu) turns light-on-blue without
+ * per-component colours. Its menus and popovers portal to <body> and keep the page theme. Inside, the
+ * accent is white: the active item reads as white on a lighter pill, the feed tile as white with a
+ * blue icon. */
+.app-sidebar {
+  --app-sidebar-bg: var(--ui-color-primary-900);
+  --app-surface: var(--app-sidebar-bg);
+  --ui-primary: #fff;
+  --ui-bg: var(--app-sidebar-bg);
+  --ui-bg-muted: color-mix(in srgb, #fff 6%, var(--app-sidebar-bg));
+  --ui-bg-elevated: color-mix(in srgb, #fff 12%, var(--app-sidebar-bg));
+  --ui-bg-accented: color-mix(in srgb, #fff 18%, var(--app-sidebar-bg));
+  --ui-border: color-mix(in srgb, #fff 14%, var(--app-sidebar-bg));
+  --ui-border-muted: color-mix(in srgb, #fff 9%, var(--app-sidebar-bg));
+  --ui-border-accented: color-mix(in srgb, #fff 24%, var(--app-sidebar-bg));
+  --ui-text-dimmed: var(--ui-color-primary-300);
+  --ui-text-muted: var(--ui-color-primary-200);
+  --ui-text-toned: var(--ui-color-primary-100);
+  --ui-text: var(--ui-color-primary-50);
+  --ui-text-highlighted: #fff;
+  --ui-text-inverted: var(--app-sidebar-bg);
+  background-color: var(--app-sidebar-bg);
+  color: var(--ui-text);
+}
+
+.dark .app-sidebar {
+  --app-sidebar-bg: var(--ui-color-primary-950);
+}
+
 html,
 body,
 #__nuxt {
