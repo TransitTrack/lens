@@ -23,6 +23,8 @@ import eu.transittrack.gtfs.model.Trip
 import eu.transittrack.gtfs.model.TripRepository
 import eu.transittrack.gtfs.read.RevisionResolver
 import eu.transittrack.reports.model.StopPassage
+import eu.transittrack.schedule.model.BlockRepository
+import eu.transittrack.schedule.model.BlockTripRepository
 import eu.transittrack.schedule.model.ScheduleTime
 import eu.transittrack.schedule.model.ScheduleTimeRepository
 import eu.transittrack.schedule.model.StopPath
@@ -100,6 +102,8 @@ class StopPassageDerivationService(
     private val scheduleTimes: ScheduleTimeRepository,
     private val stopPaths: StopPathRepository,
     private val stops: StopRepository,
+    private val blocks: BlockRepository,
+    private val blockTrips: BlockTripRepository,
     private val revisionResolver: RevisionResolver,
     private val matchContextFactory: AvlMatchContextFactory,
     private val props: AvlProperties,
@@ -173,6 +177,14 @@ class StopPassageDerivationService(
         val scheduleCache = mutableMapOf<Long, List<ScheduleTime>>()
         val stopPathCache = mutableMapOf<Long, List<StopPath>>()
         val stopNameCache = mutableMapOf<Long, Map<String, String?>>()
+        val blockIdCache = mutableMapOf<Long, String?>()
+
+        // The trip's GTFS block_id, else the block derivation put it in: feeds that omit block_id
+        // still get inferred blocks, and block reports group by them.
+        fun blockIdOf(trip: Trip): String? =
+            trip.blockId ?: blockIdCache.getOrPut(trip.id!!) {
+                blockTrips.findByTripId(trip.revisionId, trip.id!!)?.let { blocks.findById(it.blockId)?.blockId }
+            }
 
         return resolved
             .groupBy { Triple(it.trip.id!!, it.serviceDate, it.match.vehicleId) }
@@ -278,7 +290,7 @@ class StopPassageDerivationService(
                     StopPassage(
                         tripId = trip.tripId,
                         routeId = trip.routeId,
-                        blockId = trip.blockId,
+                        blockId = blockIdOf(trip),
                         serviceDate = serviceDate,
                         stopId = stopId,
                         stopName = stopNameByStopId[stopId],
