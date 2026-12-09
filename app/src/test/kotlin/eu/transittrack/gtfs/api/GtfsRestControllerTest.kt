@@ -20,6 +20,7 @@ import eu.transittrack.gtfs.feed.GtfsFeed
 import eu.transittrack.gtfs.feed.GtfsFeedService
 import eu.transittrack.gtfs.model.Route
 import eu.transittrack.gtfs.model.Stop
+import eu.transittrack.gtfs.model.Trip
 import eu.transittrack.gtfs.read.GtfsReadService
 import eu.transittrack.gtfs.read.RevisionResolver
 import eu.transittrack.gtfs.revision.GtfsRevision
@@ -28,6 +29,9 @@ import eu.transittrack.gtfs.revision.RevisionService
 import eu.transittrack.rest.RestDraftMapper
 import eu.transittrack.rest.RestRevisionMapper
 import eu.transittrack.rest.testEntityMapper
+import eu.transittrack.schedule.model.Block
+import eu.transittrack.schedule.model.BlockTrip
+import eu.transittrack.schedule.read.ScheduleReadService
 
 class GtfsRestControllerTest {
     @Test
@@ -131,6 +135,54 @@ class GtfsRestControllerTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$[0].routeId").value("r1"))
     }
+
+    @Test
+    fun `blockId filter also returns the trips of a derived block`() {
+        val feeds = mock<GtfsFeedService>()
+        val read = mock<GtfsReadService>()
+        val schedule = mock<ScheduleReadService>()
+        // Feeds without trips.block_id (here T1, T2) only belong to blocks derivation inferred.
+        whenever(read.trips("f", null, "S", null)).thenReturn(listOf(trip("T1", 1, null), trip("T2", 2, null), trip("T3", 3, null)))
+        val inferred =
+            Block(
+                revisionId = 42, blockId = "inferred:S:T1", serviceId = "S",
+                startTimeSec = 0, endTimeSec = 60, tripCount = 2, routeIds = listOf("r"),
+            ).also { it.id = 7 }
+        whenever(schedule.blockTrips("f", "inferred:S:T1", "S", null)).thenReturn(
+            listOf(
+                inferred to blockTrip(tripRowId = 1, listIndex = 0),
+                inferred to blockTrip(tripRowId = 2, listIndex = 1),
+            ),
+        )
+        val mvc = MockMvcBuilders
+            .standaloneSetup(
+                GtfsRestController(
+                    read, schedule, mock(), feeds, mock(), RestRevisionMapper(), mock(), mock(),
+                    mock(), mock(), mock(), RestDraftMapper(mock(), feeds, Json), mock(), testEntityMapper(),
+                ),
+            ).build()
+
+        mvc
+            .perform(get("/api/v1/feeds/f/trips").param("blockId", "inferred:S:T1").param("serviceId", "S"))
+            .andExpect(status().isOk)
+            .andExpect(header().string("X-Total-Count", "2"))
+            .andExpect(jsonPath("$[0].tripId").value("T1"))
+            .andExpect(jsonPath("$[1].tripId").value("T2"))
+    }
+
+    private fun blockTrip(
+        tripRowId: Long,
+        listIndex: Int,
+    ) = BlockTrip(revisionId = 42, blockId = 7, tripId = tripRowId, listIndex = listIndex, layoverAfterSec = null, deadheadAfter = null)
+
+    private fun trip(
+        tripId: String,
+        rowId: Long,
+        blockId: String?,
+    ) = Trip(
+        revisionId = 42, routeId = "r", serviceId = "S", tripId = tripId, tripHeadsign = null, tripShortName = null,
+        directionId = 0, blockId = blockId, shapeId = null, wheelchairAccessible = null, bikesAllowed = null,
+    ).also { it.id = rowId }
 
     private fun stop(id: String) =
         Stop(

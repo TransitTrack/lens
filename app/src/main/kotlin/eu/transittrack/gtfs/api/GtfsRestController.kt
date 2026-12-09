@@ -352,7 +352,11 @@ class GtfsRestController(
                 } else {
                     query.trips(feedCode, routeId, serviceId, revisionId)
                 }
-            rows.filter { blockId == null || it.blockId == blockId }
+            if (blockId == null) return@pageOf rows
+            // The GTFS block_id, or the derived block of that id: feeds that omit block_id still get
+            // inferred blocks, whose trips only the block's block_trip rows name.
+            val derivedTripRowIds = schedule.blockTrips(feedCode, blockId, serviceId, revisionId).map { it.second.tripId }.toSet()
+            rows.filter { it.blockId == blockId || it.id in derivedTripRowIds }
         }) { entities.trips(it) }
 
     override fun updateFeed(
