@@ -1,5 +1,5 @@
 import { defineQueryOptions } from '@pinia/colada'
-import { Avl, type AvlFeed, AvlFeedCatalog, type AvlReport, type AvlReportCatalog, type AvlReportCoverage, type AvlReportPage, type Headway, optional, type PredictionAccuracySummary, type PredictionAlgorithm, type PredictionDayType, Predictions, type PredictionTimeBand, Reports, type RouteAdherenceSummary, type StopPassage, type StopPrediction, type TripAdherenceSummary, type Vehicle, type VehicleTrail } from '~/api'
+import { Avl, type AvlFeed, AvlFeedCatalog, type AvlReport, type AvlReportCatalog, type AvlReportCoverage, type AvlReportPage, type Headway, optional, type PredictionAccuracySummary, type PredictionAlgorithm, type PredictionDayType, Predictions, type PredictionTimeBand, Reports, type RouteAdherenceSummary, type StopPassage, type StopPrediction, type TripAdherenceSummary, type Vehicle, type VehicleTrack, type VehicleTrail } from '~/api'
 import { fetchAllPages } from '~/utils/restPagination'
 import type { VehicleRow } from '~/types/vehicles'
 import { avlKeys } from '../keys/avl'
@@ -75,6 +75,21 @@ export const avlReportPageQuery = defineQueryOptions((p: {
     (await Avl.avlReportPage({
       path: { feedCode: p.avlFeedCode, vehicleId: p.vehicleId },
       query: { date: p.date, startTime: p.startTime, endTime: p.endTime, page: p.page, pageSize: p.pageSize },
+      signal,
+    })).data,
+}))
+
+/** GET /feeds/{feedCode}/avl/vehicles/{vehicleId}/track — every position a vehicle reported in an agency-local window, for its map trace. */
+export const vehicleTrackQuery = defineQueryOptions((p: {
+  avlFeedCode: string, vehicleId: string, date: string, startTime: string, endTime: string
+}) => ({
+  key: avlKeys.resource(p.avlFeedCode, 'track', {
+    vehicleId: p.vehicleId, date: p.date, startTime: p.startTime, endTime: p.endTime,
+  }),
+  query: async ({ signal }): Promise<VehicleTrack> =>
+    (await Avl.vehicleTrack({
+      path: { feedCode: p.avlFeedCode, vehicleId: p.vehicleId },
+      query: { date: p.date, startTime: p.startTime, endTime: p.endTime },
       signal,
     })).data,
 }))

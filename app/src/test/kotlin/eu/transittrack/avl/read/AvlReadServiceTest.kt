@@ -38,21 +38,7 @@ class AvlReadServiceTest(
     private val zone = ZoneId.systemDefault()
     private val day = LocalDate.parse("2026-09-04")
 
-    private fun report(ts: Instant) =
-        AvlReportRow(
-            feedCode = "f", vehicleId = "v", vehicleLabel = null, ts = ts, lat = 44.0, lon = 26.0, bearing = null,
-            speedMps = null, odometerM = null, descTripId = null, descRouteId = null, descDirectionId = null,
-            descStartDate = null, descStartTimeSec = null, descScheduleRelationship = null, currentStopSequence = null,
-            currentStopId = null, currentStatus = null, occupancyStatus = null, congestionLevel = null,
-            matchStatus = MatchStatus.PENDING, matchedAt = null, createdAt = ts,
-        )
-
-    /**
-     * Page 2 of 10 (0-based `PageRequest(1, 10)`) over 25 reports is reports 11-20 in ascending `ts`
-     * order, with the total counting all 25 — as Spring Data's `Page` did.
-     */
-    @Test
-    fun pagingMatchesPreviousSemantics() {
+    private fun saveFeed() =
         feeds.save(
             AvlFeed(
                 code = "f", name = "F", gtfsFeedCode = "g", url = "http://x", format = AvlFormat.GTFS_RT,
@@ -60,6 +46,28 @@ class AvlReadServiceTest(
                 source = AvlFeedSourceKind.CONFIG, createdAt = Instant.EPOCH, updatedAt = Instant.EPOCH,
             ),
         )
+
+    private fun report(
+        ts: Instant,
+        vehicleId: String = "v",
+        lat: Double = 44.0,
+        speedMps: Double? = null,
+        matchStatus: MatchStatus = MatchStatus.PENDING,
+    ) = AvlReportRow(
+        feedCode = "f", vehicleId = vehicleId, vehicleLabel = null, ts = ts, lat = lat, lon = 26.0, bearing = null,
+        speedMps = speedMps, odometerM = null, descTripId = null, descRouteId = null, descDirectionId = null,
+        descStartDate = null, descStartTimeSec = null, descScheduleRelationship = null, currentStopSequence = null,
+        currentStopId = null, currentStatus = null, occupancyStatus = null, congestionLevel = null,
+        matchStatus = matchStatus, matchedAt = null, createdAt = ts,
+    )
+
+    /**
+     * Page 2 of 10 (0-based `PageRequest(1, 10)`) over 25 reports is reports 11-20 in ascending `ts`
+     * order, with the total counting all 25 — as Spring Data's `Page` did.
+     */
+    @Test
+    fun pagingMatchesPreviousSemantics() {
+        saveFeed()
         val base = day.atTime(10, 0).atZone(zone).toInstant()
         // Saved out of order so the result's order comes from the query, not insertion.
         val all = (0 until 25).map { base.plusSeconds(10L * it) }
@@ -84,5 +92,44 @@ class AvlReadServiceTest(
         assertThat(last.items.map { it.ts }).isEqualTo(all.subList(20, 25))
         assertThat(last.total).isEqualTo(25L)
         assertThat(reports.findReportPage("f", "v", from, until, PageRequest(3, 10)).total).isEqualTo(25L)
+    }
+
+    /**
+     * The track is the vehicle's own positions inside the agency-local window, oldest first, each with its
+     * speed and match status; reports of other vehicles and outside the window are left out.
+     */
+    @Test
+    fun vehicleTrackIsTheWindowsPositionsOldestFirst() {
+        saveFeed()
+        val base = day.atTime(10, 0).atZone(zone).toInstant()
+        val inWindow = (0 until 5).map { base.plusSeconds(30L * it) }
+        inWindow.reversed().forEachIndexed { i, ts ->
+            reports.save(
+                report(
+                    ts, lat = 44.0 + i, speedMps = 5.0,
+                    matchStatus = if (i % 2 ==
+                        0
+                    ) {
+                        MatchStatus.MATCHED
+                    } else {
+                        MatchStatus.UNMATCHED
+                    },
+                ),
+            )
+        }
+        reports.save(report(day.atTime(8, 0).atZone(zone).toInstant()))
+        reports.save(report(day.atTime(12, 0).atZone(zone).toInstant()))
+        reports.save(report(base.plusSeconds(15), vehicleId = "other"))
+
+        val track = service.vehicleTrack("f", "v", day.toString(), "09:00", "11:00")
+
+        assertThat(track.points.map { it.ts }).isEqualTo(inWindow.map { it.toString() })
+        // saved newest first, so the oldest got the highest latitude
+        assertThat(track.points.map { it.lat }).isEqualTo(listOf(48.0, 47.0, 46.0, 45.0, 44.0))
+        assertThat(track.points.map { it.speedMps }).isEqualTo(List(5) { 5.0 })
+        assertThat(track.points.map { it.matchStatus.name }).isEqualTo(
+            listOf("MATCHED", "UNMATCHED", "MATCHED", "UNMATCHED", "MATCHED"),
+        )
+        assertThat(track.truncated).isEqualTo(false)
     }
 }

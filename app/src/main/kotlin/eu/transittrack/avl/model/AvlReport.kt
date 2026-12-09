@@ -33,6 +33,15 @@ import eu.transittrack.db.RowTable
 import eu.transittrack.util.paging.PageRequest
 import eu.transittrack.util.paging.PageResult
 
+/** One reported position on a vehicle's trace: just what a map draws (see [AvlReportRowRepository.findTrack]). */
+data class AvlTrackPoint(
+    val ts: Instant,
+    val lat: Double,
+    val lon: Double,
+    val speedMps: Double?,
+    val matchStatus: MatchStatus,
+)
+
 /** Ordinal 0 = PENDING must match the `avl_report.match_status` column default. */
 enum class MatchStatus { PENDING, MATCHED, UNMATCHED, SKIPPED }
 
@@ -251,6 +260,34 @@ class AvlReportRowRepository {
             .limit(page.size)
             .offset(page.offset)
             .map(AvlReportTable::read)
+
+    /**
+     * One vehicle's positions in `[from, until]`, oldest first, at most [limit]: only the columns a map
+     * trace draws, read along `ix_avl_report_feed_vehicle_ts`.
+     */
+    fun findTrack(
+        feedCode: String,
+        vehicleId: String,
+        from: Instant,
+        until: Instant,
+        limit: Int,
+    ): List<AvlTrackPoint> =
+        AvlReportTable
+            .select(AvlReportTable.ts, AvlReportTable.lat, AvlReportTable.lon, AvlReportTable.speedMps, AvlReportTable.matchStatus)
+            .where {
+                (AvlReportTable.feedCode eq feedCode) and (AvlReportTable.vehicleId eq vehicleId) and
+                    (AvlReportTable.ts greaterEq from) and (AvlReportTable.ts lessEq until)
+            }.orderBy(AvlReportTable.ts, SortOrder.ASC)
+            .limit(limit)
+            .map {
+                AvlTrackPoint(
+                    ts = it[AvlReportTable.ts],
+                    lat = it[AvlReportTable.lat],
+                    lon = it[AvlReportTable.lon],
+                    speedMps = it[AvlReportTable.speedMps],
+                    matchStatus = it[AvlReportTable.matchStatus],
+                )
+            }
 
     /** One vehicle's reports in `[from, until]`, oldest first, plus the window's total row count. */
     fun findReportPage(

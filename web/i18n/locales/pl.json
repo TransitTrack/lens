@@ -35,7 +35,7 @@
     "reports": "Raporty",
     "vehicles": "Pojazdy",
     "headway": "Odstępy",
-    "avlHistory": "Historia AVL",
+    "avlHistory": "Historia pojazdu",
     "adherenceByRoute": "Punktualność wg linii",
     "routeAdherenceSummary": "Podsumowanie punktualności linii",
     "adherenceByTrip": "Punktualność wg kursu",
@@ -909,9 +909,24 @@
       "empty": "Brak danych o punktualności rozkładowej dla tego przystanku i zakresu dat."
     },
     "avl": {
-      "title": "Raport AVL",
-      "description": "Historyczne raporty AVL jednego pojazdu w czasie lokalnym wybranego przewoźnika",
-      "empty": "Brak raportów AVL w tym przedziale czasu."
+      "title": "Historia pojazdu",
+      "description": "Trasa jednego pojazdu i każdy jego raport AVL, w czasie lokalnym wybranego przewoźnika",
+      "empty": "Brak raportów AVL w tym przedziale czasu.",
+      "track": {
+        "title": "Ślad",
+        "description": "{count} zgłoszona pozycja na mapie | {count} zgłoszone pozycje na mapie | {count} zgłoszonych pozycji na mapie",
+        "error": "Nie udało się wczytać śladu pojazdu",
+        "truncated": "Narysowano tylko pierwsze {count} pozycji. Zawęź przedział czasu, aby zobaczyć resztę.",
+        "legend": "Legenda mapy",
+        "start": "Pierwszy raport",
+        "end": "Ostatni raport",
+        "status": {
+          "matched": "Dopasowany do kursu",
+          "unmatched": "Niedopasowany",
+          "pending": "Jeszcze niedopasowany",
+          "skipped": "Pominięty"
+        }
+      }
     },
     "headway": {
       "description": "Bieżące odstępy i niezawodność przyjazdów na wybranym przystanku",

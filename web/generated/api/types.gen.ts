@@ -265,6 +265,34 @@ export type AvlReportCatalog = {
 };
 
 /**
+ * One reported position on a vehicle's trace.
+ */
+export type VehicleTrackPoint = {
+    /**
+     * ISO-8601 instant the vehicle reported this position.
+     */
+    ts: string;
+    lat: number;
+    lon: number;
+    speedMps?: number | null;
+    matchStatus: MatchStatus;
+};
+
+/**
+ * A vehicle's reported positions within a requested time window.
+ */
+export type VehicleTrack = {
+    /**
+     * The reported positions in the window, oldest first; at most 20000.
+     */
+    points: Array<VehicleTrackPoint>;
+    /**
+     * true when the window holds more reports than were returned; the points are then the oldest ones.
+     */
+    truncated: boolean;
+};
+
+/**
  * A page of AvlReport rows for one vehicle within a requested time window.
  */
 export type AvlReportPage = {
@@ -2077,6 +2105,53 @@ export type AvlReportPageResponses = {
 };
 
 export type AvlReportPageResponse = AvlReportPageResponses[keyof AvlReportPageResponses];
+
+export type VehicleTrackData = {
+    body?: never;
+    path: {
+        /**
+         * Feed code; a feed's real-time (AVL) side shares its code.
+         */
+        feedCode: string;
+        vehicleId: string;
+    };
+    query: {
+        date: string;
+        startTime: string;
+        endTime: string;
+    };
+    url: '/feeds/{feedCode}/avl/vehicles/{vehicleId}/track';
+};
+
+export type VehicleTrackErrors = {
+    /**
+     * Invalid parameters or request body.
+     */
+    400: Problem;
+    /**
+     * Resource not found.
+     */
+    404: Problem;
+    /**
+     * Conflict, including stale draft version or edit lock.
+     */
+    409: Problem;
+    /**
+     * Unexpected server error.
+     */
+    500: Problem;
+};
+
+export type VehicleTrackError = VehicleTrackErrors[keyof VehicleTrackErrors];
+
+export type VehicleTrackResponses = {
+    /**
+     * Successful response.
+     */
+    200: VehicleTrack;
+};
+
+export type VehicleTrackResponse = VehicleTrackResponses[keyof VehicleTrackResponses];
 
 export type CompareRevisionsData = {
     body?: never;

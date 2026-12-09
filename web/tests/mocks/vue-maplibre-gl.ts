@@ -8,7 +8,7 @@
  *
  * MglMap renders its default slot so nested markers/sources still mount; MglMarker
  * renders its `#marker` slot into a probe element; MglGeoJsonSource/MglSymbolLayer
- * stand in for VehicleMap's/StopsMap's canvas-icon symbol layers, rendering one
+ * (and MglCircleLayer) stand in for VehicleMap's/StopsMap's canvas-icon symbol layers, rendering one
  * probe element per GeoJSON feature and re-emitting `click` with the clicked
  * feature, the same shape maplibre-gl passes to a real layer's click handler;
  * useMap returns a never-loaded registry.
@@ -75,6 +75,40 @@ export const MglSymbolLayer = defineComponent({
             key: i,
             class: 'mgl-symbol-feature-stub',
             onClick: () => emit('click', { features: [feature] }),
+          }),
+        ),
+      )
+  },
+})
+
+/** Line layers draw nothing a test inspects: an inert probe carrying the layer id. */
+export const MglLineLayer = defineComponent({
+  name: 'MglLineLayer',
+  props: { layerId: { type: String, required: true } },
+  setup: (props) => () => h('div', { class: 'mgl-line-layer-stub', 'data-layer-id': props.layerId }),
+})
+
+/**
+ * Circle layers: one `.mgl-circle-feature-stub` per GeoJSON feature (the layer's `filter` is not applied),
+ * re-emitting `click` / `mousemove` with that feature, and `mouseleave`, as maplibre-gl does for a layer.
+ */
+export const MglCircleLayer = defineComponent({
+  name: 'MglCircleLayer',
+  props: { layerId: { type: String, required: true } },
+  emits: ['click', 'mousemove', 'mouseleave'],
+  setup(props, { emit }) {
+    const getData = inject(geoJsonDataKey, () => undefined)
+    return () =>
+      h(
+        'div',
+        { class: 'mgl-circle-layer-stub', 'data-layer-id': props.layerId },
+        (getData()?.features ?? []).map((feature, i) =>
+          h('div', {
+            key: i,
+            class: 'mgl-circle-feature-stub',
+            onClick: () => emit('click', { features: [feature] }),
+            onMousemove: () => emit('mousemove', { features: [feature] }),
+            onMouseleave: () => emit('mouseleave'),
           }),
         ),
       )
