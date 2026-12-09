@@ -145,6 +145,14 @@ watch(feedIsUnknown, (unknown) => {
 
 const searchOpen = ref(false)
 
+/** Navbar controls float over page content (the bar itself is transparent), so each carries its own surface. */
+const FLOATING_GROUP = 'pointer-events-auto rounded-xl bg-(--app-surface)/90 shadow-sm ring ring-default backdrop-blur'
+const FLOATING = `${FLOATING_GROUP} size-8 justify-center`
+
+// Icon rail by default; the user can expand it to show labels (collapse button at the bottom, or by dragging
+// the edge). Nuxt UI keeps the choice and the width in the `dashboard-sidebar-main` cookie.
+const sidebarCollapsed = ref(true)
+
 /** current route is `to` or a page nested under it (e.g. a detail page) */
 function underPath(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`)
@@ -192,16 +200,6 @@ const REPORTS: NavLeaf[] = [
     path: '/reports/adherence-trip',
   },
   {
-    labelKey: 'nav.tripAdherenceSummary',
-    icon: 'i-lucide-table',
-    path: '/reports/adherence-trips',
-  },
-  {
-    labelKey: 'nav.blockAdherenceSummary',
-    icon: 'i-lucide-layers',
-    path: '/reports/adherence-blocks',
-  },
-  {
     labelKey: 'nav.adherenceByBlock',
     icon: 'i-lucide-layers-2',
     path: '/reports/adherence-block',
@@ -210,6 +208,16 @@ const REPORTS: NavLeaf[] = [
     labelKey: 'nav.adherenceByStop',
     icon: 'i-lucide-map-pin',
     path: '/reports/adherence-stop',
+  },
+  {
+    labelKey: 'nav.tripAdherenceSummary',
+    icon: 'i-lucide-table',
+    path: '/reports/adherence-trips',
+  },
+  {
+    labelKey: 'nav.blockAdherenceSummary',
+    icon: 'i-lucide-layers',
+    path: '/reports/adherence-blocks',
   },
 ]
 
@@ -254,6 +262,9 @@ const WORK: NavLeaf[] = [
 
 const DOCS: NavLeaf[] = [{ labelKey: 'nav.docs', icon: 'i-lucide-book-open', path: '/docs' }]
 
+/** Expanded sidebar: an active page gets the accent tint, as in the design. */
+const ACTIVE_LEAF = 'font-semibold before:bg-primary/10'
+
 function toItems(leaves: NavLeaf[]): NavigationMenuItem[] {
   // A leaf nested under a sibling's path (/docs/live-config under /docs) takes
   // the highlight from that sibling.
@@ -265,53 +276,75 @@ function toItems(leaves: NavLeaf[]): NavigationMenuItem[] {
     icon: l.icon,
     to: feedPath(l.path),
     active: isActive(l),
+    class: isActive(l) ? ACTIVE_LEAF : undefined,
     slot: 'leaf',
   }))
 }
 
-const primaryNav = computed<NavigationMenuItem[]>(() => [
-  {
-    label: t('nav.overview'),
-    icon: 'i-lucide-home',
-    to: feedPath(),
-    active: route.path === feedPath(),
-    slot: 'item',
-  },
-  {
-    label: t('nav.liveService'),
-    icon: 'i-lucide-radio',
-    defaultOpen: REALTIME.some((l) => underPath(feedPath(l.path))),
-    active: REALTIME.some((l) => underPath(feedPath(l.path))),
-    children: toItems(REALTIME),
-    slot: 'group',
-  },
-  {
-    label: t('nav.gtfs'),
-    icon: 'i-lucide-playing-cards-fan',
-    defaultOpen: SCHEDULE.some((l) => underPath(feedPath(l.path))),
-    active: SCHEDULE.some((l) => underPath(feedPath(l.path))),
-    children: toItems(SCHEDULE),
-    slot: 'group',
-  },
-  {
-    label: t('nav.changes'),
-    icon: 'i-lucide-file-pen-line',
-    defaultOpen: WORK.some((l) => underPath(feedPath(l.path))),
-    active: WORK.some((l) => underPath(feedPath(l.path))),
-    children: toItems(WORK),
-    slot: 'group',
-  },
-  {
-    label: t('nav.reports'),
-    icon: 'i-lucide-chart-no-axes-combined',
-    defaultOpen: REPORTS.some((l) => underPath(feedPath(l.path))),
-    active: REPORTS.some((l) => underPath(feedPath(l.path))),
-    children: toItems(REPORTS),
-    slot: 'group',
-  },
-])
+/**
+ * Top-level rows (Overview and the section headings) carry an icon and semibold text so the sections stand out;
+ * their pages hang below on an indented guide line, in regular weight. A heading folds its pages (+/−).
+ */
+const TOP_LEVEL_LINK = 'py-2 font-semibold text-highlighted'
 
-const navigationItems = computed(() => (feedIsBlocked.value ? [] : primaryNav.value))
+/**
+ * Collapsed to the icon rail, a group is an icon whose pages open in a popover. `active` only tints the rail
+ * icon: an expanded heading stays neutral, its active page carries the accent.
+ */
+function navGroup(labelKey: string, icon: string, leaves: NavLeaf[], collapsed: boolean, alwaysOpen = false) {
+  const active = leaves.some((l) => underPath(feedPath(l.path)))
+  return {
+    label: t(labelKey),
+    icon,
+    defaultOpen: alwaysOpen || active,
+    active: collapsed && active,
+    children: toItems(leaves),
+    slot: 'group',
+    ui: collapsed ? undefined : { item: 'mt-2', link: TOP_LEVEL_LINK, linkLeadingIcon: 'text-muted' },
+  } satisfies NavigationMenuItem
+}
+
+// Order follows the design: what is running now, then how it ran, then the schedule and its changes.
+function primaryNav(collapsed: boolean): NavigationMenuItem[] {
+  const overviewActive = route.path === feedPath()
+  return [
+    {
+      label: t('nav.overview'),
+      icon: 'i-lucide-home',
+      to: feedPath(),
+      active: overviewActive,
+      // Collapsed, the rail's own leaf rendering; expanded, a top-level row with its icon.
+      ...(collapsed
+        ? { slot: 'leaf' }
+        : { class: [TOP_LEVEL_LINK, overviewActive && 'before:bg-primary/10 text-primary'] }),
+    },
+    navGroup('nav.liveService', 'i-lucide-radio', REALTIME, collapsed, true),
+    navGroup('nav.reports', 'i-lucide-chart-no-axes-combined', REPORTS, collapsed),
+    navGroup('nav.gtfs', 'i-lucide-playing-cards-fan', SCHEDULE, collapsed),
+    navGroup('nav.changes', 'i-lucide-file-pen-line', WORK, collapsed),
+  ]
+}
+
+function navigationItems(collapsed: boolean): NavigationMenuItem[] {
+  return feedIsBlocked.value ? [] : primaryNav(collapsed)
+}
+
+/**
+ * Expanded: text-only rows (13.5 px) with the accent tint on the active page, and group pages flush under
+ * their heading. Collapsed: the icon rail as before (app.config stacks icon rows).
+ */
+function navUi(collapsed: boolean) {
+  return collapsed
+    ? { link: 'py-2 font-medium' }
+    : {
+        root: 'gap-0',
+        list: 'space-y-0.5',
+        link: 'px-2.5 py-[7px] text-[13.5px] font-normal before:rounded-lg',
+        linkLeadingIcon: 'size-4',
+        // the guide line runs under the heading's icon (px-2.5 + half of size-4)
+        childList: 'ms-[1.125rem] mt-0.5 space-y-0.5 border-s border-default',
+      }
+}
 
 // Docs sit apart from the feed's pages, pinned to the bottom of the sidebar.
 // The REST API reference (Scalar, /openapi) is feed-independent and has no app shell, so it
@@ -345,7 +378,9 @@ const groups = computed(() => [
     label: t('nav.goTo'),
     items: feedIsBlocked.value
       ? []
-      : [...primaryNav.value.flatMap((i) => i.children ?? [i]), ...docsNav.value],
+      : [...primaryNav(true).flatMap((i) => i.children ?? [i]), ...docsNav.value].map(
+          ({ label, icon, to, target }) => ({ label, icon, to, target }),
+        ),
   },
   {
     id: 'feeds',
@@ -369,49 +404,83 @@ const groups = computed(() => [
 </script>
 
 <template>
-  <UDashboardGroup>
+  <UDashboardGroup unit="rem">
+    <!-- Sidebar per the UI refresh design: feed switcher, search, navigation, then docs and the account row. -->
     <UDashboardSidebar
-      collapsed
+      id="main"
+      v-model:collapsed="sidebarCollapsed"
+      collapsible
+      resizable
+      :default-size="16"
+      :min-size="13"
+      :max-size="22"
       :ui="{
-        header: 'h-auto! min-h-(--ui-header-height) shrink-0 flex items-center px-1.5 py-1.5',
+        root: 'bg-(--app-surface)',
+        header: 'h-auto! min-h-(--ui-header-height) shrink-0 px-3 pt-3.5 pb-0',
+        body: 'gap-3.5 px-3 py-3.5',
+        footer: 'flex-col items-stretch border-t border-default px-3 py-2.5',
       }"
     >
-      <template #header>
-        <NuxtLink
-          :to="feedPath()"
-          class="flex min-w-0 items-center gap-2.5 rounded-md px-1 py-1 transition-colors hover:bg-elevated mx-auto"
-          :aria-label="$t('nav.overviewAria')"
-        >
-          <span
-            class="flex size-8 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/10 text-primary"
-          >
-            <UIcon name="i-lucide-route" class="size-4" />
-          </span>
-        </NuxtLink>
+      <template #header="{ collapsed }">
+        <FeedSwitcher :collapsed="collapsed" :class="collapsed ? 'mx-auto' : ''" />
       </template>
+
       <template #default="{ collapsed }">
+        <UButton
+          v-if="collapsed"
+          icon="i-lucide-search"
+          color="neutral"
+          variant="ghost"
+          square
+          class="mx-auto"
+          :aria-label="$t('nav.searchAria')"
+          @click="searchOpen = true"
+        />
+        <UButton
+          v-else
+          color="neutral"
+          variant="soft"
+          block
+          class="justify-start gap-2 rounded-[10px] bg-elevated px-2.5 py-2 text-[13px] font-normal text-muted hover:bg-accented/60"
+          @click="searchOpen = true"
+        >
+          <UIcon name="i-lucide-search" class="size-[15px] shrink-0" />
+          <span class="min-w-0 flex-1 truncate text-left">{{ $t('nav.searchPlaceholder') }}</span>
+          <span class="flex shrink-0 items-center gap-0.5">
+            <UKbd value="meta" class="bg-default" />
+            <UKbd value="K" class="bg-default" />
+          </span>
+        </UButton>
+
+        <!-- Keyed on the mode: the accordion reads which groups start open only when it mounts. -->
         <UNavigationMenu
-          :items="navigationItems"
+          :key="collapsed ? 'rail' : 'full'"
+          :items="navigationItems(collapsed)"
           orientation="vertical"
           :collapsed="collapsed"
           :tooltip="collapsed"
           :popover="collapsed"
-          :highlight="true"
-          :ui="{ link: 'py-2 font-medium' }"
+          highlight
+          :ui="navUi(collapsed)"
         >
           <template #leaf="{ item: leafItem, active }">
             <UIcon
-              v-if="(leafItem as NavigationMenuItem).icon"
+              v-if="collapsed && (leafItem as NavigationMenuItem).icon"
               :name="(leafItem as NavigationMenuItem).icon as string"
-              class="size-4 shrink-0"
-              :class="active ? 'text-primary' : 'text-muted'"
+              class="size-5 shrink-0"
+              :class="active ? 'text-primary' : 'text-dimmed'"
             />
-            <span
-              class="min-w-0 flex-1 truncate text-sm"
-              :class="active ? 'font-semibold text-primary' : 'text-default'"
-            >
-              {{ (leafItem as NavigationMenuItem).label }}
-            </span>
+            <template v-else>
+              <span class="min-w-0 flex-1 truncate" :class="active ? 'text-primary' : 'text-default'">
+                {{ (leafItem as NavigationMenuItem).label }}
+              </span>
+              <span v-if="active" class="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden="true" />
+            </template>
+          </template>
+
+          <template #group-trailing>
+            <UIcon name="i-lucide-plus" class="size-3.5 shrink-0 text-dimmed group-data-[state=open]:hidden" />
+            <UIcon name="i-lucide-minus" class="hidden size-3.5 shrink-0 text-dimmed group-data-[state=open]:block" />
           </template>
 
           <template #group-content="groupSlot">
@@ -443,54 +512,47 @@ const groups = computed(() => [
             </ul>
           </template>
         </UNavigationMenu>
+      </template>
 
-        <UNavigationMenu
-          :items="docsNav"
-          orientation="vertical"
-          :collapsed="collapsed"
-          :tooltip="collapsed"
-          :highlight="true"
-          class="mt-auto"
-          :ui="{ link: 'py-2 font-medium' }"
-        />
+      <template #footer="{ collapsed }">
+        <UserMenu :collapsed="collapsed" :class="collapsed ? 'mx-auto' : ''" />
       </template>
     </UDashboardSidebar>
 
     <UDashboardPanel :ui="{ body: 'p-0 gap-0 sm:p-0 sm:gap-0' }">
       <template #header>
+        <!-- Transparent bar over the page: content runs underneath, and only its floating controls take clicks. -->
         <UDashboardNavbar
           toggle
-          class="h-14 px-3 sm:px-5"
-          :ui="{
-            root: 'shadow bg-surface/5 backdrop-blur-sm',
-            center: 'hidden min-w-0 flex-1 items-center justify-center px-6 lg:flex',
-            title: 'min-w-0',
-          }"
+          class="pointer-events-none absolute inset-x-0 top-0 z-20 h-(--app-navbar-h) border-0 bg-transparent px-3 sm:px-4"
+          :ui="{ toggle: FLOATING }"
         >
-          <template #title>
-            <div class="w-64" />
+          <template #leading>
+            <UDashboardSidebarCollapse color="neutral" :class="FLOATING" />
           </template>
-
-          <UButton
-            color="primary"
-            variant="subtle"
-            size="lg"
-            class="w-full max-w-lg mx-auto justify-start gap-2.5 text-left font-normal text-muted"
-            :aria-label="$t('nav.searchAria')"
-            @click="searchOpen = true"
-          >
-            <UIcon name="i-lucide-search" class="size-4 shrink-0" />
-            <span class="flex-1 truncate">{{ $t('nav.searchPlaceholder') }}</span>
-            <span class="flex shrink-0 items-center gap-1 text-dimmed">
-              <UKbd value="meta" />
-              <UKbd value="K" />
-            </span>
-          </UButton>
-
           <template #right>
-            <FeedSwitcher class="hidden w-56 xl:flex" />
-            <NotificationsButton />
-            <UserMenu collapsed />
+            <div v-if="!feedIsBlocked" class="flex items-center gap-0.5 p-0.5" :class="FLOATING_GROUP">
+              <UButton
+                :to="feedPath('/docs')"
+                :label="$t('nav.docs')"
+                color="neutral"
+                variant="ghost"
+                active-color="primary"
+                active-variant="soft"
+              />
+              <UButton
+                to="/openapi"
+                target="_blank"
+                :label="$t('nav.apiReference')"
+                trailing-icon="i-lucide-arrow-up-right"
+                color="neutral"
+                variant="ghost"
+                :ui="{ trailingIcon: 'size-3.5 text-dimmed' }"
+              />
+            </div>
+            <div :class="FLOATING_GROUP" class="p-0.5">
+              <NotificationsButton />
+            </div>
           </template>
         </UDashboardNavbar>
       </template>

@@ -84,7 +84,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 <template>
   <div
-    class="absolute left-3 top-3 z-10 text-sm"
+    class="absolute left-3 top-[calc(var(--app-chrome-top,0px)+0.75rem)] z-10 text-sm"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
     @focusin="hovered = true"

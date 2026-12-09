@@ -7,7 +7,12 @@ const { t } = useI18n()
 
 const VW = 1000
 const VH = 300
-const COLORS = { early: '#f4a3b4', onTime: '#8fcfcf', late: '#f6d58e' } as const
+// Adherence status tokens from main.css (foundations), so the chart follows the theme.
+const COLORS = {
+  early: 'var(--app-adherence-early)',
+  onTime: 'var(--app-adherence-on-time)',
+  late: 'var(--app-adherence-late)',
+} as const
 
 const maxTotal = computed(() =>
   Math.max(1, ...props.stops.map((s) => s.early.length + s.onTime.length + s.late.length)),
@@ -84,7 +89,7 @@ const legend = computed(() => [
           :y="seg.y"
           :width="barW"
           :height="seg.h"
-          :fill="COLORS[seg.key]"
+          :style="{ fill: COLORS[seg.key] }"
           stroke="currentColor"
           stroke-opacity="0.25"
         >

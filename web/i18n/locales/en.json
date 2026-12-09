@@ -53,7 +53,6 @@
     "docs": "Docs",
     "apiReference": "API reference",
     "goTo": "Go to",
-    "overviewAria": "TransitTrack overview",
     "searchAria": "Search TransitTrack",
     "searchPlaceholder": "Search routes, stops, trips, and docs…",
     "currentLocalTime": "Current local time",

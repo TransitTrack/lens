@@ -15,8 +15,9 @@ const { signOut } = useDemoAuth()
 const identityOpen = ref(false)
 const identityInput = ref('')
 
-const avatar = { icon: 'i-lucide-user-round', size: 'sm' }
 const displayName = computed(() => editorName.value?.trim() || t('userMenu.operator'))
+/** Initials of the editor's name (Nuxt UI derives them from `alt`), as in the sidebar design. */
+const avatar = computed(() => ({ alt: displayName.value, size: 'sm' as const }))
 
 watch(identityOpen, (open) => {
   if (open) identityInput.value = editorName.value ?? ''
@@ -30,7 +31,7 @@ function saveIdentity() {
 }
 
 const items = computed<DropdownMenuItem[][]>(() => [
-  [{ type: 'label', label: displayName.value, avatar }],
+  [{ type: 'label', label: displayName.value, avatar: avatar.value }],
   [
     {
       label: t('userMenu.editorIdentity'),
@@ -120,14 +121,13 @@ const items = computed<DropdownMenuItem[][]>(() => [
       color="neutral"
       variant="ghost"
       block
-      class="h-12 justify-start gap-1 px-1 data-[state=open]:bg-elevated"
+      class="h-auto min-w-0 justify-start gap-2.5 px-1.5 py-1.5 font-normal data-[state=open]:bg-elevated"
     >
-      <UAvatar :icon="avatar.icon" size="sm" />
+      <UAvatar v-bind="avatar" class="bg-accented text-xs font-semibold" />
       <span class="min-w-0 flex-1 text-left">
-        <span class="block truncate text-sm font-medium text-highlighted">{{ displayName }}</span>
-        <span class="block truncate text-[10px] text-dimmed">{{ $t('userMenu.profileAndPreferences') }}</span>
+        <span class="block truncate text-[13px] text-default">{{ displayName }}</span>
+        <span class="block truncate text-xs text-muted">{{ $t('userMenu.profileAndPreferences') }}</span>
       </span>
-      <UIcon name="i-lucide-chevrons-up-down" class="size-4 shrink-0 text-dimmed" />
     </UButton>
   </UDropdownMenu>
 

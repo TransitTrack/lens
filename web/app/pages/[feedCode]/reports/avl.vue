@@ -238,10 +238,11 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
               v-else
               class="grid gap-3 md:grid-cols-[minmax(12rem,1fr)_auto_auto_auto] md:items-end"
             >
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('vehicles.field.vehicleId') }}
                 <USelectMenu
                   v-model="filters.vehicleId"
+                  class="w-full"
                   data-testid="report-vehicle"
                   :items="vehicleItems"
                   value-key="value"

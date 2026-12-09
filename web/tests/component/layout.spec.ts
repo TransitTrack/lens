@@ -148,3 +148,87 @@ describe('default layout feed readiness polling', () => {
     wrapper.unmount()
   })
 })
+
+describe('default layout sidebar', () => {
+  beforeEach(() => {
+    useCookie('tt-demo-authenticated').value = 'true'
+    useCookie('dashboard-sidebar-main').value = null
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  async function mountActiveFeed() {
+    stubFetch(({ url }) => {
+      const { pathname } = new URL(url)
+      if (pathname.endsWith('/feeds/feed-a/revisions')) return page([revision('ACTIVE')])
+      if (pathname.endsWith('/feeds/feed-a')) return json(feed)
+      if (pathname.endsWith('/feeds')) return page([feed])
+      return page([])
+    })
+    const wrapper = await mountSuspended(
+      { render: () => h(UApp, null, () => h(DefaultLayout, null, () => h('div', 'page'))) },
+      { route: '/feed-a' },
+    )
+    for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))
+    return wrapper
+  }
+  const sidebar = (wrapper: Awaited<ReturnType<typeof mountActiveFeed>>) =>
+    wrapper.find('#dashboard-sidebar-main')
+
+  it('starts collapsed and expands with the collapse button', async () => {
+    const wrapper = await mountActiveFeed()
+    expect(sidebar(wrapper).attributes('data-collapsed')).toBe('true')
+
+    await wrapper.find('button[aria-label="Expand sidebar"]').trigger('click')
+
+    expect(sidebar(wrapper).attributes('data-collapsed')).toBe('false')
+    expect(sidebar(wrapper).text()).toContain('Feed A')
+    expect(sidebar(wrapper).text()).toContain('Reports')
+    expect(wrapper.find('button[aria-label="Collapse sidebar"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('holds the feed switcher, search and account menu, leaving the navbar to notifications', async () => {
+    const wrapper = await mountActiveFeed()
+    // icon rail: the accent mark switches feeds, search is an icon
+    expect(sidebar(wrapper).find('[aria-label="Switch feed"]').exists()).toBe(true)
+    expect(sidebar(wrapper).find('button[aria-label="Search TransitTrack"]').exists()).toBe(true)
+
+    await wrapper.find('button[aria-label="Expand sidebar"]').trigger('click')
+
+    const expanded = sidebar(wrapper).text()
+    expect(expanded).toContain('Search routes, stops, trips, and docs…')
+    expect(expanded).toContain('Operator')
+    // groups in design order: live service, reports, GTFS, changes
+    const order = ['Live service', 'Reports', 'GTFS', 'Changes'].map((l) => expanded.indexOf(l))
+    expect(order.every((i) => i >= 0)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    // live service is open by default
+    expect(expanded).toContain('Vehicles')
+    // the navbar no longer carries its own search field
+    expect(wrapper.text().split('Search routes, stops, trips').length - 1).toBe(1)
+    wrapper.unmount()
+  })
+
+  it('puts docs and the API reference on the navbar, not in the sidebar', async () => {
+    const wrapper = await mountActiveFeed()
+    await wrapper.find('button[aria-label="Expand sidebar"]').trigger('click')
+
+    expect(sidebar(wrapper).find('a[href="/feed-a/docs"]').exists()).toBe(false)
+    expect(sidebar(wrapper).find('a[href="/openapi"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="/feed-a/docs"]').text()).toBe('Docs')
+    expect(wrapper.find('a[href="/openapi"]').attributes('target')).toBe('_blank')
+    wrapper.unmount()
+  })
+
+  it('remembers the expanded state', async () => {
+    const first = await mountActiveFeed()
+    await first.find('button[aria-label="Expand sidebar"]').trigger('click')
+    first.unmount()
+
+    const second = await mountActiveFeed()
+    expect(sidebar(second).attributes('data-collapsed')).toBe('false')
+    second.unmount()
+  })
+})

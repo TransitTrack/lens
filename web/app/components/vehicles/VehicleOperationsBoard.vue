@@ -149,7 +149,7 @@ const mapInsetRight = computed(() =>
     <section
       v-if="!boardListCollapsed"
       ref="panel"
-      class="absolute inset-y-3 right-3 z-10 flex w-[min(26rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-lg border border-default bg-default/95 shadow-xl backdrop-blur"
+      class="absolute top-[calc(var(--app-chrome-top,0px)+0.75rem)] bottom-3 right-3 z-10 flex w-[min(26rem,calc(100%-1.5rem))] flex-col overflow-hidden rounded-lg border border-default bg-default/95 shadow-xl backdrop-blur"
       aria-labelledby="vehicle-directory-heading"
     >
       <header class="shrink-0 border-b border-default bg-elevated/20 px-2 py-2 sm:px-3">
@@ -245,7 +245,7 @@ const mapInsetRight = computed(() =>
 
     <UButton
       v-if="boardListCollapsed"
-      class="absolute right-3 top-3 z-10 shadow-lg"
+      class="absolute right-3 top-[calc(var(--app-chrome-top,0px)+0.75rem)] z-10 shadow-lg"
       color="neutral"
       variant="outline"
       icon="i-lucide-panel-right-open"

@@ -295,12 +295,13 @@ const onTimeTone = computed(() =>
 
             <div
               v-else
-              class="grid gap-3 md:grid-cols-[minmax(14rem,1fr)_auto_minmax(14rem,1fr)_auto] md:items-end"
+              class="grid gap-3 md:grid-cols-2 md:items-end xl:grid-cols-[minmax(0,1.4fr)_minmax(10rem,0.6fr)_minmax(0,1fr)_auto]"
             >
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.route') }}
                 <USelectMenu
                   v-model="filters.routeId"
+                  class="w-full"
                   data-testid="report-route"
                   :items="annotateRoutes(routeItems)"
                   value-key="value"
@@ -309,10 +310,11 @@ const onTimeTone = computed(() =>
                   icon="i-lucide-route"
                 />
               </label>
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('reports.route.csv.direction') }}
                 <USelectMenu
                   v-model="directionFilter"
+                  class="w-full"
                   data-testid="report-direction"
                   :items="directionItems"
                   value-key="value"
@@ -322,10 +324,11 @@ const onTimeTone = computed(() =>
                   @update:model-value="filters.tripId = null"
                 />
               </label>
-              <label class="grid gap-1 text-sm font-medium text-muted">
+              <label class="grid min-w-0 gap-1 text-sm font-medium text-muted">
                 {{ $t('explore.col.trip') }}
                 <USelectMenu
                   v-model="filters.tripId"
+                  class="w-full"
                   data-testid="report-trip"
                   :items="annotateTrips(tripItems)"
                   value-key="value"

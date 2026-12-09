@@ -53,7 +53,6 @@
     "docs": "Documentation",
     "apiReference": "Référence de l’API",
     "goTo": "Aller à",
-    "overviewAria": "Aperçu de TransitTrack",
     "searchAria": "Rechercher dans TransitTrack",
     "searchPlaceholder": "Rechercher des lignes, arrêts, voyages et de la documentation…",
     "currentLocalTime": "Heure locale actuelle",
