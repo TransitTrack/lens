@@ -3,11 +3,14 @@ package eu.transittrack.avl.match
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.test.Test
 
 import assertk.assertThat
 import assertk.assertions.isEqualTo
+import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 
 class TemporalMatcherTest {
     // Mirrors production pattern geometry: stop_path 0 always has zero length - it's the degenerate
@@ -44,6 +47,14 @@ class TemporalMatcherTest {
     @Test
     fun `absurd adherence is nulled`() {
         assertThat(TemporalMatcher.adherenceSec(sched, cum, 500.0, 50000, noSchedule = false, patternLengthM = 2000.0)).isNull()
+    }
+
+    @Test
+    fun `rawAdherenceSec keeps values beyond the clamp`() {
+        val raw = TemporalMatcher.rawAdherenceSec(sched, cum, 500.0, 50000, noSchedule = false, patternLengthM = 2000.0)
+        assertThat(raw).isNotNull()
+        assertThat(abs(raw!!) > TemporalMatcher.MAX_ABS_ADHERENCE_SEC).isTrue()
+        assertThat(raw).isEqualTo(50000 - 36060)
     }
 
     @Test

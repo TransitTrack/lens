@@ -8,6 +8,7 @@ import assertk.assertThat
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotEqualTo
+import assertk.assertions.isNull
 import assertk.assertions.isTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
@@ -83,11 +84,12 @@ class FullInferenceMatcherTest(
         lon: Double,
         ts: Instant,
         descRouteId: String? = null,
+        vehicleId: String = "v",
     ): AvlReportView =
         AvlReportRow(
             id = 1L,
             feedCode = "f1",
-            vehicleId = "v",
+            vehicleId = vehicleId,
             vehicleLabel = null,
             ts = ts,
             lat = lat,
@@ -115,12 +117,15 @@ class FullInferenceMatcherTest(
         tripRowId: Long,
         alongM: Double,
         consecutiveFailures: Int = 0,
+        vehicleId: String = "v",
+        reportTs: Instant = Instant.EPOCH,
+        adherenceSec: Int? = null,
     ): VehicleStateView =
         VehicleState(
             feedCode = "f1",
-            vehicleId = "v",
+            vehicleId = vehicleId,
             vehicleLabel = null,
-            reportTs = Instant.EPOCH,
+            reportTs = reportTs,
             lat = 0.0,
             lon = 0.0,
             bearing = null,
@@ -135,7 +140,7 @@ class FullInferenceMatcherTest(
             tripPatternId = null,
             stopPathIndex = null,
             distanceAlongTripM = alongM,
-            scheduleAdherenceSec = null,
+            scheduleAdherenceSec = adherenceSec,
             snappedLat = null,
             snappedLon = null,
             updatedAt = Instant.EPOCH,
@@ -392,5 +397,238 @@ class FullInferenceMatcherTest(
 
         assertThat(outcome).isInstanceOf(MatchOutcome.Matched::class)
         assertThat((outcome as MatchOutcome.Matched).tripRowId).isEqualTo(t1.id)
+    }
+
+    private fun matcherWith(match: AvlProperties.Match) = FullInferenceMatcher(spatial, scorer, props.copy(match = match))
+
+    /** [ctx] whose only candidate trips are [trips]. */
+    private fun withOnlyCandidates(
+        ctx: MatchContext,
+        vararg trips: Trip,
+    ): MatchContext =
+        object : MatchContext by ctx {
+            override fun candidateTrips(serviceIds: Set<String>) = trips.toList()
+
+            override fun candidateTripsForRoute(
+                routeId: String,
+                serviceIds: Set<String>,
+            ) = trips.filter { it.routeId == routeId }
+        }
+
+    /**
+     * T5 is stored with its template run (06:00-06:10) as start/end, which would keep it out of the
+     * candidate window at 08:45; it is offered here with its frequency window (06:00-09:00)
+     * instead, while its schedule stays the template, so raw adherence at 08:45 is over two hours.
+     */
+    private fun frequencyT5(ctx: MatchContext): Trip {
+        val stored = ctx.trip(trips.findByTripId(ctx.revisionId, "T5")!!.id!!)!!
+        return Trip(
+            revisionId = stored.revisionId,
+            routeId = stored.routeId,
+            serviceId = stored.serviceId,
+            tripId = stored.tripId,
+            tripHeadsign = stored.tripHeadsign,
+            tripShortName = stored.tripShortName,
+            directionId = stored.directionId,
+            blockId = stored.blockId,
+            shapeId = stored.shapeId,
+            wheelchairAccessible = stored.wheelchairAccessible,
+            bikesAllowed = stored.bikesAllowed,
+            tripPatternId = stored.tripPatternId,
+            startTimeSec = 6 * 3600,
+            endTimeSec = 9 * 3600,
+            frequencyBased = stored.frequencyBased,
+            noSchedule = stored.noSchedule,
+        ).also { it.id = stored.id }
+    }
+
+    @Test
+    fun `trip the vehicle would be far too early for is not offered`() {
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val ctx = withOnlyCandidates(base, t1)
+        val p = ctx.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(0.9 * it.line.lengthM) }
+        val r = report(p.lat, p.lon, at(7, 52))
+
+        assertThat(matcher.match(r, prev = null, ctx)).isEqualTo(MatchOutcome.Failed)
+        val control = matcherWith(props.match.copy(maxEarlySec = Int.MAX_VALUE)).match(r, prev = null, ctx)
+        assertThat((control as? MatchOutcome.Matched)?.tripRowId).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `trip the vehicle would be far too late for is not offered`() {
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val ctx = withOnlyCandidates(base, t1)
+        val p = ctx.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(0.5 * it.line.lengthM) }
+        val r = report(p.lat, p.lon, at(8, 35))
+
+        assertThat(matcherWith(props.match.copy(maxLateSec = 600)).match(r, prev = null, ctx)).isEqualTo(MatchOutcome.Failed)
+        val control = matcherWith(props.match.copy(maxLateSec = Int.MAX_VALUE)).match(r, prev = null, ctx)
+        assertThat((control as? MatchOutcome.Matched)?.tripRowId).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `trip within the bounds is still offered`() {
+        val ctx = factory.open(avlFeed)!!
+        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+        val geom = ctx.patternGeometry(trip.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        val outcome = matcher.match(report(p.lat, p.lon, ts0805()), prev = null, ctx)
+
+        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isEqualTo(trip.id)
+    }
+
+    @Test
+    fun `frequency-based trips are exempt from the bounds`() {
+        val base = factory.open(avlFeed)!!
+        val t5 = frequencyT5(base)
+        val ctx = withOnlyCandidates(base, t5)
+        val geom = ctx.patternGeometry(t5.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+
+        val outcome = matcher.match(report(p.lat, p.lon, at(8, 45)), prev = null, ctx)
+
+        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isEqualTo(t5.id)
+    }
+
+    /** Claims holding [tripRowId] for [vehicleId], last reported at [ts] with adherence [adh]. */
+    private fun claimsOn(
+        tripRowId: Long,
+        vehicleId: String = "other",
+        adh: Int?,
+        ts: Instant = ts0805(),
+    ): TripClaims = TripClaims.of(listOf(prevOnTrip(tripRowId, 0.0, vehicleId = vehicleId, reportTs = ts, adherenceSec = adh)), 300)
+
+    /** The state [vehicleId] is left in after [outcome] for a report at [ts]: on the matched trip, or unmatched. */
+    private fun stateAfter(
+        vehicleId: String,
+        ts: Instant,
+        outcome: MatchOutcome,
+    ): VehicleStateView {
+        val m = outcome as? MatchOutcome.Matched
+        return VehicleState(
+            feedCode = "f1",
+            vehicleId = vehicleId,
+            vehicleLabel = null,
+            reportTs = ts,
+            lat = 0.0,
+            lon = 0.0,
+            bearing = null,
+            speedMps = null,
+            occupancyStatus = null,
+            matched = m != null,
+            stale = false,
+            consecutiveFailures = if (m != null) 0 else 1,
+            revisionId = m?.revisionId,
+            tripRowId = m?.tripRowId,
+            blockPk = m?.blockPk,
+            tripPatternId = m?.tripPatternId,
+            stopPathIndex = m?.stopPathIndex,
+            distanceAlongTripM = m?.distanceAlongTripM,
+            scheduleAdherenceSec = m?.scheduleAdherenceSec,
+            snappedLat = null,
+            snappedLon = null,
+            updatedAt = ts,
+        )
+    }
+
+    /** T1, the only candidate, and a report from "v" at its midpoint at 08:05 (about 10 minutes early). */
+    private fun t1MidpointAt0805(): Triple<MatchContext, Trip, AvlReportView> {
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val ctx = withOnlyCandidates(base, t1)
+        val p = ctx.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(0.5 * it.line.lengthM) }
+        return Triple(ctx, t1, report(p.lat, p.lon, ts0805()))
+    }
+
+    private fun MatchOutcome.tripRowId() = (this as? MatchOutcome.Matched)?.tripRowId
+
+    @Test
+    fun `trip held by an on-schedule vehicle is not offered`() {
+        val (ctx, t1, r) = t1MidpointAt0805()
+
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 0)).tripRowId()).isNotEqualTo(t1.id)
+        // Control: without the claim the same report is matched to T1, so the claim is what blocks it.
+        assertThat(matcher.match(r, prev = null, ctx, TripClaims.NONE).tripRowId()).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `vehicle clearly closer to schedule takes over a held trip`() {
+        val (ctx, t1, r) = t1MidpointAt0805()
+
+        // About 600 s early against a holder 1800 s late: 600 + 300 <= 1800.
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 1_800)).tripRowId()).isEqualTo(t1.id)
+        // Control: a holder only 800 s late is within the margin (600 + 300 > 800) and keeps the trip.
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 800)).tripRowId()).isNotEqualTo(t1.id)
+    }
+
+    @Test
+    fun `holder without adherence cannot block a challenger with adherence`() {
+        val (ctx, t1, r) = t1MidpointAt0805()
+
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = null)).tripRowId()).isEqualTo(t1.id)
+        // Control: the same holder with adherence does block.
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 0)).tripRowId()).isNotEqualTo(t1.id)
+    }
+
+    @Test
+    fun `own claim never blocks`() {
+        val (ctx, t1, r) = t1MidpointAt0805()
+
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, vehicleId = "v", adh = 0)).tripRowId()).isEqualTo(t1.id)
+        // Control: the same claim held by another vehicle does block.
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, vehicleId = "other", adh = 0)).tripRowId())
+            .isNotEqualTo(t1.id)
+    }
+
+    @Test
+    fun `claim older than claimMaxAgeSec is ignored`() {
+        val (ctx, t1, r) = t1MidpointAt0805()
+        val stale = ts0805().minusSeconds(600)
+
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 0, ts = stale)).tripRowId()).isEqualTo(t1.id)
+        // Control: the same claim within claimMaxAgeSec does block.
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 0, ts = ts0805().minusSeconds(240))).tripRowId())
+            .isNotEqualTo(t1.id)
+    }
+
+    @Test
+    fun `claim is released when the holder misses the departure`() {
+        val ctx = factory.open(avlFeed)!!
+        val t1 = ctx.trip(trips.findByTripId(ctx.revisionId, "T1")!!.id!!)!!
+        val geom = ctx.patternGeometry(t1.tripPatternId!!)!!
+        val start = geom.line.pointAt(0.0)
+        val p = geom.line.pointAt(0.1 * geom.line.lengthM)
+        val now = at(8, 15)
+        val holderPrev = prevOnTrip(t1.id!!, 0.0, vehicleId = "other", reportTs = now.minusSeconds(30), adherenceSec = 0)
+        val challenger = report(p.lat, p.lon, now)
+        val unclaimed = matcher.match(challenger, prev = null, ctx, TripClaims.NONE)
+
+        // Before the release the on-schedule holder keeps T1 from the late challenger.
+        val claims = TripClaims.of(listOf(holderPrev), props.match.claimMaxAgeSec)
+        val held = matcher.match(challenger, prev = null, ctx, claims)
+        assertThat(unclaimed.tripRowId()).isEqualTo(t1.id)
+        assertThat(held).isNotEqualTo(unclaimed)
+
+        // The holder is still at T1's first stop 15 minutes after departure: it loses T1, and so its claim.
+        val holderOutcome = matcher.match(report(start.lat, start.lon, now, vehicleId = "other"), holderPrev, ctx, claims)
+        claims.record(stateAfter("other", now, holderOutcome))
+        assertThat(claims.holderOf(t1.id!!, "v", now)).isNull()
+
+        assertThat(matcher.match(challenger, prev = null, ctx, claims)).isEqualTo(unclaimed)
+    }
+
+    @Test
+    fun `frequency-based trips are never blocked by claims`() {
+        val base = factory.open(avlFeed)!!
+        val t5 = frequencyT5(base)
+        val ctx = withOnlyCandidates(base, t5)
+        val p = ctx.patternGeometry(t5.tripPatternId!!)!!.let { it.line.pointAt(0.5 * it.line.lengthM) }
+
+        val outcome = matcher.match(report(p.lat, p.lon, at(8, 45)), prev = null, ctx, claimsOn(t5.id!!, adh = 0, ts = at(8, 45)))
+
+        assertThat(outcome.tripRowId()).isEqualTo(t5.id)
     }
 }

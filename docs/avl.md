@@ -86,6 +86,10 @@ transittrack:
       candidate-lead-sec: 600           # how long before a trip's start it becomes a candidate
       candidate-time-slack-sec: 1800    # how long after a trip's end it stays a candidate
       max-first-stop-lateness-sec: 600  # drop a trip once a vehicle still at its first stop is this late
+      claim-max-age-sec: 300            # another vehicle's trip claim counts only if its last report is this recent
+      takeover-margin-sec: 300          # take a held trip only if |adherence| + this <= the holder's
+      max-early-sec: 1200               # drop scheduled trips the vehicle would be more than this early for
+      max-late-sec: 3600                # drop scheduled trips the vehicle would be more than this late for
       match-interval-ms: 5000           # AvlMatchProcessor fixed delay
       claim-batch-size: 500
       reassign-hysteresis: 0.15         # score margin protecting the incumbent trip
@@ -227,6 +231,16 @@ public so tests drive it directly. Per batch:
      (`descRouteId`) only competes among that route's trips, and fails rather
      than land on another route, unless
      `release-descriptor-route-after-failures` is set and reached.
+
+     Inference also drops a scheduled trip the vehicle would be more than
+     `max-early-sec` early or `max-late-sec` late for, and keeps each scheduled
+     trip on one vehicle: a trip another vehicle holds (its state still carries
+     the trip, even if `stale`, and its last report is within
+     `claim-max-age-sec`) is offered only to a vehicle closer to schedule by at
+     least `takeover-margin-sec`, which then takes it over. Claims are seeded
+     from `vehicle_state` and updated after every report in the batch.
+     Frequency-based and unscheduled trips are exempt from both, and
+     `TRUST_DESCRIPTOR` feeds keep no claims.
    - **Route-only descriptors** (no trip id, no start time) leave every trip of
      the route and direction in play; `TRUST_DESCRIPTOR` then prefers the
      vehicle's previous trip, its block's next trip, then the trip nearest its
@@ -238,6 +252,9 @@ public so tests drive it directly. Per batch:
    `consecutive_failures` is incremented, and the trip/pattern/block fields are
    cleared once `consecutive_failures` reaches `match.unmatch-after-failures`
    (default 3); the `avl_report` becomes `UNMATCHED`.
+   Exception: on an inferring feed, a scheduled trip another vehicle now holds
+   (see step 3) is dropped at once, unless the report's own descriptor names
+   that trip.
 
 ---
 

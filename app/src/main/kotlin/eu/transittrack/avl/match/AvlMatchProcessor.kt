@@ -81,7 +81,20 @@ class AvlMatchProcessor(
             .findAllEnabled()
             .sumOf { processFeed(it.code) }
 
-    /** Claims and processes one feed's own PENDING batch. Returns the number of reports processed. */
+    /**
+     * Claims and processes one feed's own PENDING batch. Returns the number of reports processed.
+     *
+     * On inferring feeds, vehicles are matched one after another against a shared [TripClaims] map,
+     * seeded from `vehicle_state` and updated after every report, so an inferred trip is held by at
+     * most one vehicle. In a batch spanning several polls a vehicle can see another vehicle's newer
+     * state; `match.claimMaxAgeSec` bounds how far apart those reports can be. A trusted descriptor is
+     * the feed's word, so TRUST_DESCRIPTOR feeds keep no claims.
+     *
+     * The batch is ordered by `vehicleId, ts`, so while a backlog exceeds one batch each vehicle is
+     * processed through its whole backlog before the next one. Claims then rarely overlap in time,
+     * and matching falls back to the behaviour without claims, plus the plausibility bounds
+     * (`match.maxEarlySec`, `match.maxLateSec`).
+     */
     private fun processFeed(feedCode: String): Int {
         val startedAt = Instant.now()
         val feed = feeds.findByCode(feedCode) ?: return 0
@@ -104,6 +117,16 @@ class AvlMatchProcessor(
 
         val vehiclesForFeed = batch.groupBy { it.vehicleId }
         val vehiclesPreviousStates = vehicleStates.findByFeedCode(feed.code).associateBy { it.vehicleId }
+        val claims =
+            when (feed.assignmentMode) {
+                AvlAssignmentMode.FULL_INFERENCE, AvlAssignmentMode.DESCRIPTOR_THEN_INFER -> {
+                    TripClaims.of(vehiclesPreviousStates.values, cfg.claimMaxAgeSec)
+                }
+
+                AvlAssignmentMode.TRUST_DESCRIPTOR -> {
+                    TripClaims.NONE
+                }
+            }
         val stats = BatchProcessingStats(feed)
         var processed = 0
 
@@ -128,9 +151,11 @@ class AvlMatchProcessor(
                     prevPoint = report.point
                     cursorTs = report.ts
 
-                    val match = matcher.match(report, prevState, ctx)
+                    val match = matcher.match(report, prevState, ctx, claims)
 
-                    prevState = stats.accumulate(report, match, prevState, ctx)
+                    prevState = stats.accumulate(report, match, prevState, ctx, claims)
+                    // A skipped report leaves the state as it was: re-recording it could reclaim a trip taken over since.
+                    if (match != MatchOutcome.Skipped) prevState?.let(claims::record)
 
                     metrics.avlReportMatched(
                         feed.code,
@@ -168,6 +193,7 @@ class AvlMatchProcessor(
             outcome: MatchOutcome,
             prev: VehicleStateView?,
             ctx: AvlMatchContext,
+            claims: TripClaims,
         ): VehicleStateView? {
             val now = Instant.now()
             when (outcome) {
@@ -224,7 +250,7 @@ class AvlMatchProcessor(
 
                 MatchOutcome.Failed -> {
                     val failures = (prev?.consecutiveFailures ?: 0) + 1
-                    val cleared = failures >= cfg.unmatchAfterFailures
+                    val cleared = failures >= cfg.unmatchAfterFailures || takenOver(report, prev, ctx, claims)
                     stateUpserts.add(
                         VehicleStateUpsert(
                             feedCode = feed.code,
@@ -261,6 +287,28 @@ class AvlMatchProcessor(
                 }
             }
             return stateUpserts.last()
+        }
+
+        /**
+         * Whether another vehicle has since taken over [prev]'s trip, so a failed report drops it at
+         * once instead of keeping it stale. Which feeds hold trips at all is decided where [claims]
+         * are built (TRUST_DESCRIPTOR feeds get [TripClaims.NONE], so never drop here). Only scheduled
+         * trips: the matcher never holds frequency-based or unscheduled trips against another vehicle,
+         * so vehicles may share them. A trip the report's own descriptor names is the feed's word and
+         * may be legitimately shared, so it is kept. A trip that can't be found is not dropped.
+         */
+        private fun takenOver(
+            report: AvlReportRow,
+            prev: VehicleStateView?,
+            ctx: AvlMatchContext,
+            claims: TripClaims,
+        ): Boolean {
+            val tripRowId = prev?.tripRowId ?: return false
+            if (claims.holderOf(tripRowId, report.vehicleId, report.ts) == null) return false
+            val trip = ctx.trip(tripRowId) ?: return false
+            if (trip.frequencyBased == true || trip.noSchedule == true) return false
+            val descTripRowId = report.descTripId?.let { ctx.tripByGtfsId(it) }?.id
+            return descTripRowId != tripRowId
         }
 
         fun flush() {

@@ -12,10 +12,16 @@ import eu.transittrack.gtfs.model.Trip
 interface VehicleMatcher {
     val mode: AvlAssignmentMode
 
+    /**
+     * Matches [report] given the vehicle's [prev] state. [claims] are the trips other vehicles of
+     * the feed currently hold; matchers that infer the trip keep a held trip from a vehicle that
+     * isn't clearly closer to its schedule.
+     */
     fun match(
         report: AvlReportView,
         prev: VehicleStateView?,
         ctx: MatchContext,
+        claims: TripClaims = TripClaims.NONE,
     ): MatchOutcome
 }
 

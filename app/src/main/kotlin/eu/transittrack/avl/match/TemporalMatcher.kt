@@ -27,6 +27,18 @@ object TemporalMatcher {
         actualServiceSec: Int,
         noSchedule: Boolean,
         patternLengthM: Double,
+    ): Int? =
+        rawAdherenceSec(schedule, stopPathCumM, distanceAlongTripM, actualServiceSec, noSchedule, patternLengthM)
+            ?.takeIf { abs(it) <= MAX_ABS_ADHERENCE_SEC }
+
+    /** [adherenceSec] without the [MAX_ABS_ADHERENCE_SEC] clamp: the true offset, however large. */
+    fun rawAdherenceSec(
+        schedule: List<SchedulePoint>,
+        stopPathCumM: DoubleArray,
+        distanceAlongTripM: Double,
+        actualServiceSec: Int,
+        noSchedule: Boolean,
+        patternLengthM: Double,
     ): Int? {
         if (noSchedule || schedule.size < 2) return null
         val n = minOf(schedule.size, stopPathCumM.size)
@@ -54,7 +66,6 @@ object TemporalMatcher {
         val to = (schedule[i].arrivalSec ?: schedule[i].departureSec) ?: return null
         val scheduledSec = from + frac * (to - from)
 
-        val adherence = (actualServiceSec - scheduledSec).toInt()
-        return if (abs(adherence) > MAX_ABS_ADHERENCE_SEC) null else adherence
+        return (actualServiceSec - scheduledSec).toInt()
     }
 }

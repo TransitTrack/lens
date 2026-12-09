@@ -179,6 +179,14 @@ transittrack:
       silent-stale-cycles: 3
       silent-unmatch-cycles: 5
       silent-unmatch-min-sec: 60
+      # another vehicle's trip claim counts only if its last report is within this many seconds
+      claim-max-age-sec: 300
+      # a challenger takes a held trip only if its |adherence| + this margin <= the holder's
+      takeover-margin-sec: 300
+      # full inference drops scheduled trips the vehicle would be more than this early for
+      max-early-sec: 1200
+      # full inference drops scheduled trips the vehicle would be more than this late for
+      max-late-sec: 3600
       match-interval-ms: 30_000
       claim-batch-size: 1_000
   predict:

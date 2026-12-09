@@ -1,5 +1,7 @@
 package eu.transittrack.avl.match
 
+import kotlin.math.abs
+
 import org.springframework.stereotype.Component
 
 import eu.transittrack.avl.AvlProperties
@@ -15,6 +17,9 @@ import eu.transittrack.gtfs.model.Trip
  * `match.releaseDescriptorRouteAfterFailures` is set and the vehicle has failed that many times in
  * a row. Without that, a vehicle briefly off its own route's shape (a terminal loop, a depot) would
  * be put on whichever other route runs nearby, and continuity would then keep it there.
+ *
+ * A scheduled trip another vehicle holds (see [TripClaims]) is offered only to a vehicle clearly
+ * closer to its schedule (`match.takeoverMarginSec`), so vehicles don't pile up on one trip.
  */
 @Component
 class FullInferenceMatcher(
@@ -43,6 +48,7 @@ class FullInferenceMatcher(
         report: AvlReportView,
         prev: VehicleStateView?,
         ctx: MatchContext,
+        claims: TripClaims,
     ): MatchOutcome {
         val point = Point(report.lat, report.lon)
 
@@ -92,8 +98,8 @@ class FullInferenceMatcher(
                 if (finishedTrip(t, geom, sm, prev, actualServiceSec)) return@mapNotNull null
 
                 // temporal matching
-                val adherence =
-                    TemporalMatcher.adherenceSec(
+                val raw =
+                    TemporalMatcher.rawAdherenceSec(
                         schedule,
                         geom.stopPathCumM,
                         sm.distanceAlongTripM,
@@ -101,6 +107,9 @@ class FullInferenceMatcher(
                         t.noSchedule == true,
                         geom.line.lengthM,
                     )
+                if (implausible(t, raw)) return@mapNotNull null
+                val adherence = raw?.takeIf { abs(it) <= TemporalMatcher.MAX_ABS_ADHERENCE_SEC }
+                if (heldByAnother(t, adherence, report, claims)) return@mapNotNull null
                 val continuity = continuityOf(t)
 
                 Scored(t, geom, sm, adherence, scorer.score(sm.deviationM, report.bearing, sm.heading, adherence, continuity))
@@ -142,6 +151,51 @@ class FullInferenceMatcher(
         val atFirstStop = sm.stopPathIndex == 0 || sm.distanceAlongTripM <= firstStopM + AT_FIRST_STOP_RADIUS_M
         return atFirstStop && actualServiceSec - departureSec > cfg.maxFirstStopLatenessSec
     }
+
+    /**
+     * Whether a vehicle with raw schedule adherence [raw] (seconds, negative = early) is too far
+     * off [t]'s schedule to be running it: earlier than `match.maxEarlySec` or later than
+     * `match.maxLateSec`. Frequency-based and unscheduled trips have no clock-time schedule to be
+     * off.
+     */
+    private fun implausible(
+        t: Trip,
+        raw: Int?,
+    ): Boolean {
+        if (t.noSchedule == true || t.frequencyBased == true || raw == null) return false
+        return raw < -cfg.maxEarlySec || raw > cfg.maxLateSec
+    }
+
+    /**
+     * Whether another vehicle holds [t] (see [TripClaims.holderOf]) and the reporting vehicle, at
+     * [adherence], doesn't [takesOver] from it. Frequency-based and unscheduled trips have no
+     * clock-time schedule to compare closeness against, so they are never held.
+     */
+    private fun heldByAnother(
+        t: Trip,
+        adherence: Int?,
+        report: AvlReportView,
+        claims: TripClaims,
+    ): Boolean {
+        if (t.noSchedule == true || t.frequencyBased == true) return false
+        val holder = claims.holderOf(t.id!!, report.vehicleId, report.ts) ?: return false
+        return !takesOver(adherence, holder.scheduleAdherenceSec)
+    }
+
+    /**
+     * Whether a challenger at adherence [challenger] takes a trip from a holder at [holder]: only
+     * when it is closer to schedule by at least `match.takeoverMarginSec`. A holder without
+     * adherence can't defend; a challenger without adherence can't attack.
+     */
+    private fun takesOver(
+        challenger: Int?,
+        holder: Int?,
+    ): Boolean =
+        when {
+            holder == null -> challenger != null
+            challenger == null -> false
+            else -> abs(challenger) + cfg.takeoverMarginSec <= abs(holder)
+        }
 
     /**
      * Whether the vehicle is standing at [t]'s terminus after the trip is over (past its scheduled
