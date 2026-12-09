@@ -135,7 +135,9 @@ fun buildPattern(
             shapeId = shapeId,
             stopCount = stopIds.size,
             lengthM = paths.sumOf { it.lengthM },
-            extent = BBox.of(coords),
+            // The polyline, not just the stops: a shape can run past its outermost stops, and full
+            // inference drops any trip whose extent doesn't reach the vehicle.
+            extent = BBox.of(patternPoints),
             tripCount = 0,
             geometry = if (patternPoints.size >= 2) Line(patternPoints) else null,
         )
