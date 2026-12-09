@@ -417,7 +417,8 @@
       "actualVsSchedule": "réel vs horaire",
       "noComputation": "pas encore de calcul",
       "noScheduleComparison": "Aucune comparaison avec l'horaire",
-      "vsPrediction": "vs prévision {value}"
+      "vsPrediction": "vs prévision {value}",
+      "openHistory": "Ouvrir dans l'historique du véhicule"
     },
     "strip": {
       "aria": "Progression de la course : {passed} arrêts passés sur {total}, {adherence}",

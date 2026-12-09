@@ -40,6 +40,27 @@ const filters = reactive<ReportFilters>({
 })
 const submitted = ref<(ReportFilters & { page: number }) | null>(null)
 
+// Deep link (e.g. from a vehicle's live page): ?vehicle=ID[&date=yyyy-mm-dd][&from=HH:MM&to=HH:MM] fills the
+// filters and runs the report as soon as the feed's time zone settles the date. Running a report writes its
+// filters back, so reload, back and a shared link reopen the same report.
+const route = useRoute()
+const router = useRouter()
+const queryText = (key: string) => {
+  const value = route.query[key]
+  return typeof value === 'string' && value ? value : null
+}
+const linkedVehicleId = queryText('vehicle')
+const pendingLinkedRun = ref(!!linkedVehicleId)
+if (linkedVehicleId) {
+  filters.vehicleId = linkedVehicleId
+  const date = queryText('date')
+  const from = queryText('from')
+  const to = queryText('to')
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) filters.date = date
+  if (from && /^\d{2}:\d{2}$/.test(from)) filters.startTime = from
+  if (to && /^\d{2}:\d{2}$/.test(to)) filters.endTime = to
+}
+
 // The filters panel starts open and collapses once a report has run, so the
 // results get the room back; re-opening is still one click away via the
 // accordion header.
@@ -89,9 +110,22 @@ const canRun = computed(
     isValidReportRange(filters.date, filters.startTime, filters.endTime),
 )
 
+watch(
+  canRun,
+  (ready) => {
+    if (!ready || !pendingLinkedRun.value) return
+    pendingLinkedRun.value = false
+    runReport()
+  },
+  { immediate: true },
+)
+
 function runReport() {
   if (!canRun.value || !filters.vehicleId) return
   const next = { ...filters, vehicleId: filters.vehicleId, page: 1 }
+  void router.replace({
+    query: { ...route.query, vehicle: next.vehicleId, date: next.date, from: next.startTime, to: next.endTime },
+  })
   const isRepeat =
     submitted.value?.vehicleId === next.vehicleId &&
     submitted.value.date === next.date &&

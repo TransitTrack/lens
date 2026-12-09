@@ -490,6 +490,17 @@ function adherenceTextClass(sec: number | null): string {
           @click="avlLogOpen = true"
         />
       </UTooltip>
+      <UTooltip :text="t('vehicles.detail.openHistory')">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-history"
+          square
+          :to="{ path: feedPath('/reports/avl'), query: { vehicle: vehicleId } }"
+          :aria-label="t('vehicles.detail.openHistory')"
+          data-testid="vehicle-history-link"
+        />
+      </UTooltip>
       <PollControl :updated-at="vehicle?.reportTs" />
     </template>
 
