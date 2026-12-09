@@ -12,6 +12,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import assertk.assertions.startsWith
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
@@ -96,6 +97,8 @@ import eu.transittrack.support.PostgresPerClassTest
  * - [implausibleNotCountedDate]: bus-noisy has more matches, but only one of them plausible.
  * - [frequencyDate]: on frequency-based T5, bus-freq-a's matches are far off the clock schedule.
  * - [frequencyRunsDate]: two vehicles each run frequency-based T5 once; both runs are real.
+ * - [inferredBlockDate]: bus-noblock runs T3, which has no GTFS `block_id`; derivation puts it in an
+ *   inferred block, which its passages and the block summary must carry.
  */
 @SpringBootTest(
     classes = [eu.transittrack.Application::class],
@@ -149,6 +152,7 @@ class StopPassageDerivationServiceTest(
     private val frequencyRunsDate: LocalDate = LocalDate.of(2026, 9, 24)
     private val vehicleLabelDate: LocalDate = LocalDate.of(2026, 9, 25)
     private val nullAdherenceDate: LocalDate = LocalDate.of(2026, 9, 26)
+    private val inferredBlockDate: LocalDate = LocalDate.of(2026, 9, 27)
 
     @BeforeAll
     fun setup() {
@@ -493,6 +497,20 @@ class StopPassageDerivationServiceTest(
         insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 5), 1, null)
         insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 12), 2, null)
         insertMatch("bus-null", nullAdherenceDate, ts(nullAdherenceDate, 8, 22), 3, null)
+
+        // inferredBlockDate: T3 has no GTFS block_id (S1 07:00, S3 07:15, S4 07:25), so it only
+        // belongs to a block that derivation inferred. The matches leave blockPk unset, like
+        // matches stored before the matcher recorded it.
+        val t3 = trips.findByTripId(ctx.revisionId, "T3")!!
+        check(t3.blockId == null) { "fixture: T3 must have no GTFS block_id" }
+        insertMatch(
+            "bus-noblock", inferredBlockDate, ts(inferredBlockDate, 6, 59), 1, 60,
+            tripRowId = t3.id!!, tripPatternId = t3.tripPatternId, descTripId = "T3",
+        )
+        insertMatch(
+            "bus-noblock", inferredBlockDate, ts(inferredBlockDate, 7, 14), 2, -30,
+            tripRowId = t3.id!!, tripPatternId = t3.tripPatternId, descTripId = "T3",
+        )
     }
 
     @AfterAll
@@ -758,5 +776,18 @@ class StopPassageDerivationServiceTest(
         // bus-real observes all 4 stops; bus-stray's lone match would add a fifth sample.
         assertThat(summaries).hasSize(1)
         assertThat(summaries.single().sampleCount).isEqualTo(4)
+    }
+
+    @Test
+    fun `a trip without a GTFS block reports under its inferred block`() {
+        val passages = derivation.derive("g", inferredBlockDate, inferredBlockDate, tripId = "T3")
+
+        assertThat(passages.map { it.stopPathIndex }).isEqualTo(listOf(0, 1, 2))
+        val blockId = passages.map { it.blockId }.distinct().single()
+        assertThat(blockId).isNotNull().startsWith("inferred:")
+
+        val blocks = adherence.allBlocksAdherence("g", null, inferredBlockDate.toString(), inferredBlockDate.toString())
+        assertThat(blocks.map { it.blockId }).isEqualTo(listOf(blockId))
+        assertThat(blocks.single().sampleCount).isEqualTo(2)
     }
 }
