@@ -396,67 +396,71 @@ class FullInferenceMatcherTest(
 
     private fun matcherWith(match: AvlProperties.Match) = FullInferenceMatcher(spatial, scorer, props.copy(match = match))
 
-    /**
-     * [ctx] restricted to the frequency-based trip T5 as the only candidate. T5 is stored with its
-     * template run (06:00-06:10) as start/end, which would keep it out of the candidate window at
-     * 08:45; it is offered here with its frequency window (06:00-09:00) instead, while its schedule
-     * stays the template, so raw adherence at 08:45 is over two hours.
-     */
-    private fun withFrequencyOnly(ctx: MatchContext): Pair<MatchContext, Trip> {
-        val stored = ctx.trip(trips.findByTripId(ctx.revisionId, "T5")!!.id!!)!!
-        val t5 =
-            Trip(
-                revisionId = stored.revisionId,
-                routeId = stored.routeId,
-                serviceId = stored.serviceId,
-                tripId = stored.tripId,
-                tripHeadsign = stored.tripHeadsign,
-                tripShortName = stored.tripShortName,
-                directionId = stored.directionId,
-                blockId = stored.blockId,
-                shapeId = stored.shapeId,
-                wheelchairAccessible = stored.wheelchairAccessible,
-                bikesAllowed = stored.bikesAllowed,
-                tripPatternId = stored.tripPatternId,
-                startTimeSec = 6 * 3600,
-                endTimeSec = 9 * 3600,
-                frequencyBased = stored.frequencyBased,
-                noSchedule = stored.noSchedule,
-            ).also { it.id = stored.id }
-        val only =
-            object : MatchContext by ctx {
-                override fun candidateTrips(serviceIds: Set<String>) = listOf(t5)
+    /** [ctx] whose only candidate trips are [trips]. */
+    private fun withOnlyCandidates(
+        ctx: MatchContext,
+        vararg trips: Trip,
+    ): MatchContext =
+        object : MatchContext by ctx {
+            override fun candidateTrips(serviceIds: Set<String>) = trips.toList()
 
-                override fun candidateTripsForRoute(
-                    routeId: String,
-                    serviceIds: Set<String>,
-                ) = if (routeId == t5.routeId) listOf(t5) else emptyList()
-            }
-        return only to t5
+            override fun candidateTripsForRoute(
+                routeId: String,
+                serviceIds: Set<String>,
+            ) = trips.filter { it.routeId == routeId }
+        }
+
+    /**
+     * T5 is stored with its template run (06:00-06:10) as start/end, which would keep it out of the
+     * candidate window at 08:45; it is offered here with its frequency window (06:00-09:00)
+     * instead, while its schedule stays the template, so raw adherence at 08:45 is over two hours.
+     */
+    private fun frequencyT5(ctx: MatchContext): Trip {
+        val stored = ctx.trip(trips.findByTripId(ctx.revisionId, "T5")!!.id!!)!!
+        return Trip(
+            revisionId = stored.revisionId,
+            routeId = stored.routeId,
+            serviceId = stored.serviceId,
+            tripId = stored.tripId,
+            tripHeadsign = stored.tripHeadsign,
+            tripShortName = stored.tripShortName,
+            directionId = stored.directionId,
+            blockId = stored.blockId,
+            shapeId = stored.shapeId,
+            wheelchairAccessible = stored.wheelchairAccessible,
+            bikesAllowed = stored.bikesAllowed,
+            tripPatternId = stored.tripPatternId,
+            startTimeSec = 6 * 3600,
+            endTimeSec = 9 * 3600,
+            frequencyBased = stored.frequencyBased,
+            noSchedule = stored.noSchedule,
+        ).also { it.id = stored.id }
     }
 
     @Test
     fun `trip the vehicle would be far too early for is not offered`() {
-        val ctx = factory.open(avlFeed)!!
-        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
-        val geom = ctx.patternGeometry(trip.tripPatternId!!)!!
-        val p = geom.line.pointAt(0.9 * geom.line.lengthM)
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val ctx = withOnlyCandidates(base, t1)
+        val p = ctx.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(0.9 * it.line.lengthM) }
+        val r = report(p.lat, p.lon, at(7, 52))
 
-        val outcome = matcher.match(report(p.lat, p.lon, at(7, 52)), prev = null, ctx)
-
-        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isNotEqualTo(trip.id)
+        assertThat(matcher.match(r, prev = null, ctx)).isEqualTo(MatchOutcome.Failed)
+        val control = matcherWith(props.match.copy(maxEarlySec = Int.MAX_VALUE)).match(r, prev = null, ctx)
+        assertThat((control as? MatchOutcome.Matched)?.tripRowId).isEqualTo(t1.id)
     }
 
     @Test
     fun `trip the vehicle would be far too late for is not offered`() {
-        val ctx = factory.open(avlFeed)!!
-        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
-        val geom = ctx.patternGeometry(trip.tripPatternId!!)!!
-        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val ctx = withOnlyCandidates(base, t1)
+        val p = ctx.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(0.5 * it.line.lengthM) }
+        val r = report(p.lat, p.lon, at(8, 35))
 
-        val outcome = matcherWith(props.match.copy(maxLateSec = 600)).match(report(p.lat, p.lon, at(8, 35)), prev = null, ctx)
-
-        assertThat((outcome as? MatchOutcome.Matched)?.tripRowId).isNotEqualTo(trip.id)
+        assertThat(matcherWith(props.match.copy(maxLateSec = 600)).match(r, prev = null, ctx)).isEqualTo(MatchOutcome.Failed)
+        val control = matcherWith(props.match.copy(maxLateSec = Int.MAX_VALUE)).match(r, prev = null, ctx)
+        assertThat((control as? MatchOutcome.Matched)?.tripRowId).isEqualTo(t1.id)
     }
 
     @Test
@@ -473,7 +477,9 @@ class FullInferenceMatcherTest(
 
     @Test
     fun `frequency-based trips are exempt from the bounds`() {
-        val (ctx, t5) = withFrequencyOnly(factory.open(avlFeed)!!)
+        val base = factory.open(avlFeed)!!
+        val t5 = frequencyT5(base)
+        val ctx = withOnlyCandidates(base, t5)
         val geom = ctx.patternGeometry(t5.tripPatternId!!)!!
         val p = geom.line.pointAt(0.5 * geom.line.lengthM)
 
