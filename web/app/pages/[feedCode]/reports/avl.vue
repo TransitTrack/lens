@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useQuery } from '@pinia/colada'
-import { avlReportCatalogQuery, avlReportPageQuery } from '~/composables/api/queries/avl'
+import { avlReportCatalogQuery, avlReportPageQuery, vehicleTrackQuery } from '~/composables/api/queries/avl'
 import { tripsByKeysQuery } from '~/composables/api/queries/gtfs'
 import { gtfsFeedCodeOf } from '~/utils/joins/feeds'
 import { reportTripKeys, reportsWithTrips } from '~/utils/joins/reports'
 import { h } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { TableColumn, TableRow } from '@nuxt/ui'
+import VehicleTrackMap from '~/components/map/VehicleTrackMap.vue'
 import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import NoRealtimeState from '~/components/shell/NoRealtimeState.vue'
@@ -127,6 +128,35 @@ const {
   }),
   enabled: !!selectedAvlFeedCode.value && !!submitted.value,
 }))
+
+// The whole window's trace, read once per vehicle and window (paging the table doesn't re-read it).
+const {
+  data: track,
+  isLoading: trackLoading,
+  error: trackError,
+} = useQuery(() => ({
+  ...vehicleTrackQuery({
+    avlFeedCode: selectedAvlFeedCode.value!,
+    vehicleId: submitted.value?.vehicleId ?? '',
+    date: submitted.value?.date ?? '',
+    startTime: submitted.value?.startTime ?? '',
+    endTime: submitted.value?.endTime ?? '',
+  }),
+  enabled: !!selectedAvlFeedCode.value && !!submitted.value,
+}))
+const trackPoints = computed(() => track.value?.points ?? [])
+const trackIndexByTs = computed(() => new Map(trackPoints.value.map((p, i) => [p.ts, i])))
+
+/** The fix picked on the map or in the table: the map centres it, the table marks its row. */
+const focusIndex = ref<number | null>(null)
+watch(
+  () => [submitted.value?.vehicleId, submitted.value?.date, submitted.value?.startTime, submitted.value?.endTime],
+  () => (focusIndex.value = null),
+)
+const focusedTs = computed(() => (focusIndex.value != null ? trackPoints.value[focusIndex.value]?.ts : undefined))
+function focusRow(_e: Event, row: TableRow<ReportRow>) {
+  focusIndex.value = trackIndexByTs.value.get(row.original.ts) ?? null
+}
 
 // Each report's matched trip is read once per distinct (revision, trip) pair, against the AVL feed's GTFS feed.
 const gtfsFeedCode = computed(() => gtfsFeedCodeOf(avlFeeds.value, selectedAvlFeedCode.value ?? ''))
@@ -289,6 +319,46 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
         </UAccordion>
       </div>
 
+      <section v-if="submitted" class="app-frame" data-testid="vehicle-track">
+        <div class="app-section__header items-center">
+          <div class="min-w-0">
+            <h2 class="text-[15px] font-semibold text-highlighted">{{ $t('reports.avl.track.title') }}</h2>
+            <p class="text-sm text-muted">
+              {{ $t('reports.avl.track.description', { count: trackPoints.length }, trackPoints.length) }}
+            </p>
+          </div>
+        </div>
+        <UAlert
+          v-if="trackError"
+          color="error"
+          variant="soft"
+          icon="i-lucide-alert-triangle"
+          :title="$t('reports.avl.track.error')"
+          :description="trackError.message"
+          class="m-4"
+        />
+        <USkeleton v-else-if="trackLoading && !track" class="m-4 h-96" />
+        <p v-else-if="!trackPoints.length" class="p-4 text-sm text-muted">{{ $t('reports.avl.empty') }}</p>
+        <template v-else>
+          <UAlert
+            v-if="track?.truncated"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-scissors"
+            :title="$t('reports.avl.track.truncated', { count: trackPoints.length })"
+            class="m-4 mb-0"
+          />
+          <div class="h-[28rem]">
+            <VehicleTrackMap
+              :points="trackPoints"
+              :time-zone="timeZone ?? 'UTC'"
+              :focus-index="focusIndex"
+              @select="focusIndex = $event"
+            />
+          </div>
+        </template>
+      </section>
+
       <section v-if="submitted" class="min-h-0 app-frame">
         <UAlert
           v-if="pageError"
@@ -306,7 +376,13 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
           {{ $t('reports.avl.empty') }}
         </p>
         <template v-else>
-          <UTable :data="rows" :columns="columns" :ui="{ td: 'py-4', th: 'py-3.5' }" />
+          <UTable
+            :data="rows"
+            :columns="columns"
+            :on-select="focusRow"
+            :meta="{ class: { tr: (row: TableRow<ReportRow>) => (row.original.ts === focusedTs ? 'bg-primary/10' : '') } }"
+            :ui="{ td: 'py-4', th: 'py-3.5', tr: 'cursor-pointer' }"
+          />
           <div
             class="flex items-center justify-between gap-3 border-t border-default px-4 py-3 text-sm text-muted"
           >

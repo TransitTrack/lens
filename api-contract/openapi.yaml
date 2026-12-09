@@ -331,6 +331,55 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /feeds/{feedCode}/avl/vehicles/{vehicleId}/track:
+    get:
+      operationId: vehicleTrack
+      tags:
+      - AVL
+      summary: Where one vehicle went within a local time-of-day window (startTime/endTime) on a given date - every reported
+        position, oldest first, with each report's match status, for drawing the vehicle's trace on a map.
+      parameters:
+      - name: feedCode
+        in: path
+        required: true
+        description: Feed code; a feed's real-time (AVL) side shares its code.
+        schema:
+          type: string
+      - name: vehicleId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: startTime
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: endTime
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleTrack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /revision-comparisons:
     get:
       operationId: compareRevisions
@@ -4692,6 +4741,46 @@ components:
       required:
       - timeZone
       - vehicleIds
+    VehicleTrackPoint:
+      type: object
+      properties:
+        ts:
+          type: string
+          description: ISO-8601 instant the vehicle reported this position.
+        lat:
+          type: number
+          format: double
+        lon:
+          type: number
+          format: double
+        speedMps:
+          anyOf:
+          - type: number
+            format: double
+          - type: 'null'
+        matchStatus:
+          $ref: '#/components/schemas/MatchStatus'
+      description: One reported position on a vehicle's trace.
+      required:
+      - ts
+      - lat
+      - lon
+      - matchStatus
+    VehicleTrack:
+      type: object
+      properties:
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleTrackPoint'
+          description: The reported positions in the window, oldest first; at most 20000.
+        truncated:
+          type: boolean
+          description: true when the window holds more reports than were returned; the points are then the oldest ones.
+      description: A vehicle's reported positions within a requested time window.
+      required:
+      - points
+      - truncated
     AvlReportPage:
       type: object
       properties:

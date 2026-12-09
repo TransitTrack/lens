@@ -18,6 +18,7 @@ import eu.transittrack.rest.generated.model.AvlReportCatalog
 import eu.transittrack.rest.generated.model.AvlReportPage
 import eu.transittrack.rest.generated.model.Problem
 import eu.transittrack.rest.generated.model.Vehicle
+import eu.transittrack.rest.generated.model.VehicleTrack
 import eu.transittrack.rest.generated.model.VehicleTrail
 import eu.transittrack.rest.pageOf
 
@@ -76,4 +77,12 @@ class AvlRestController(
         page: Int,
         pageSize: Int,
     ): ResponseEntity<AvlReportPage> = ResponseEntity.ok(read.avlReportPage(feedCode, vehicleId, date, startTime, endTime, page, pageSize))
+
+    override fun vehicleTrack(
+        feedCode: String,
+        vehicleId: String,
+        date: String,
+        startTime: String,
+        endTime: String,
+    ): ResponseEntity<VehicleTrack> = ResponseEntity.ok(read.vehicleTrack(feedCode, vehicleId, date, startTime, endTime))
 }

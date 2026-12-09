@@ -35,7 +35,7 @@
     "reports": "Rapoarte",
     "vehicles": "Vehicule",
     "headway": "Interval de succesiune",
-    "avlHistory": "Istoric AVL",
+    "avlHistory": "Istoricul vehiculului",
     "adherenceByRoute": "Punctualitate pe linii",
     "routeAdherenceSummary": "Rezumatul punctualității pe linii",
     "adherenceByTrip": "Punctualitate pe curse",
@@ -909,9 +909,24 @@
       "empty": "Nu există date de punctualitate pentru această stație și această perioadă."
     },
     "avl": {
-      "title": "Raport AVL",
-      "description": "Rapoarte AVL istorice pentru un vehicul, în ora locală a agenției selectate",
-      "empty": "Niciun raport AVL nu corespunde acestui interval de timp."
+      "title": "Istoricul vehiculului",
+      "description": "Traseul unui vehicul și fiecare raport AVL trimis, în ora locală a agenției selectate",
+      "empty": "Niciun raport AVL nu corespunde acestui interval de timp.",
+      "track": {
+        "title": "Traseu",
+        "description": "{count} poziție raportată pe hartă | {count} poziții raportate pe hartă | {count} de poziții raportate pe hartă",
+        "error": "Traseul vehiculului nu a putut fi încărcat",
+        "truncated": "Sunt desenate doar primele {count} poziții. Restrânge intervalul orar pentru a le vedea pe celelalte.",
+        "legend": "Legenda hărții",
+        "start": "Primul raport",
+        "end": "Ultimul raport",
+        "status": {
+          "matched": "Asociat unei curse",
+          "unmatched": "Neasociat",
+          "pending": "Încă neasociat",
+          "skipped": "Omis"
+        }
+      }
     },
     "headway": {
       "description": "Distanțarea în direct și fiabilitatea sosirilor la o stație selectată",

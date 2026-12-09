@@ -35,7 +35,7 @@
     "reports": "Rapports",
     "vehicles": "Véhicules",
     "headway": "Intervalles",
-    "avlHistory": "Historique AVL",
+    "avlHistory": "Historique du véhicule",
     "adherenceByRoute": "Respect de l'horaire par ligne",
     "routeAdherenceSummary": "Synthèse du respect de l'horaire par ligne",
     "adherenceByTrip": "Respect de l'horaire par voyage",
@@ -909,9 +909,24 @@
       "empty": "Aucune donnée de respect de l'horaire pour cet arrêt et cette période."
     },
     "avl": {
-      "title": "Rapport AVL",
-      "description": "Rapports AVL historiques d'un véhicule, à l'heure locale de l'agence sélectionnée",
-      "empty": "Aucun rapport AVL pour cette plage horaire."
+      "title": "Historique du véhicule",
+      "description": "Le trajet d'un véhicule et chacun de ses rapports AVL, à l'heure locale de l'agence sélectionnée",
+      "empty": "Aucun rapport AVL pour cette plage horaire.",
+      "track": {
+        "title": "Tracé",
+        "description": "{count} position signalée sur la carte | {count} positions signalées sur la carte",
+        "error": "Impossible de charger la trace du véhicule",
+        "truncated": "Seules les {count} premières positions sont tracées. Réduisez la plage horaire pour voir la suite.",
+        "legend": "Légende de la carte",
+        "start": "Premier rapport",
+        "end": "Dernier rapport",
+        "status": {
+          "matched": "Associé à un voyage",
+          "unmatched": "Non associé",
+          "pending": "Pas encore associé",
+          "skipped": "Ignoré"
+        }
+      }
     },
     "headway": {
       "description": "Espacement en direct et fiabilité des arrivées à un arrêt sélectionné",

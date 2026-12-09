@@ -35,7 +35,7 @@
     "reports": "Reports",
     "vehicles": "Vehicles",
     "headway": "Headway",
-    "avlHistory": "AVL history",
+    "avlHistory": "Vehicle history",
     "adherenceByRoute": "Adherence by route",
     "routeAdherenceSummary": "Route adherence summary",
     "adherenceByTrip": "Adherence by trip",
@@ -909,9 +909,24 @@
       "empty": "No schedule adherence data for this stop and date range."
     },
     "avl": {
-      "title": "AVL report",
-      "description": "Historical AVL reports for one vehicle in the selected agency's local time",
-      "empty": "No AVL reports match this time range."
+      "title": "Vehicle history",
+      "description": "Where one vehicle went and every AVL report it sent, in the selected agency's local time",
+      "empty": "No AVL reports match this time range.",
+      "track": {
+        "title": "Trace",
+        "description": "{count} reported position on the map | {count} reported positions on the map",
+        "error": "Couldn't load the vehicle's trace",
+        "truncated": "Only the first {count} positions are drawn. Narrow the time range to see the rest.",
+        "legend": "Map legend",
+        "start": "First report",
+        "end": "Last report",
+        "status": {
+          "matched": "Matched to a trip",
+          "unmatched": "Not matched",
+          "pending": "Not matched yet",
+          "skipped": "Skipped"
+        }
+      }
     },
     "headway": {
       "description": "Live spacing and arrival reliability at a selected stop",

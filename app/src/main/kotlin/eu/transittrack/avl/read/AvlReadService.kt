@@ -29,6 +29,8 @@ import eu.transittrack.rest.generated.model.LatLon
 import eu.transittrack.rest.generated.model.MatchStatus
 import eu.transittrack.rest.generated.model.PredictionAlgorithm
 import eu.transittrack.rest.generated.model.Vehicle
+import eu.transittrack.rest.generated.model.VehicleTrack
+import eu.transittrack.rest.generated.model.VehicleTrackPoint
 import eu.transittrack.rest.generated.model.VehicleTrail
 import eu.transittrack.schedule.model.StopPathRepository
 import eu.transittrack.util.paging.PageRequest
@@ -77,6 +79,9 @@ class AvlReadService(
 
     private companion object {
         val MAX_REPORT_AGE: Duration = Duration.ofHours(1)
+
+        /** A day of 5 s reports is 17280: the cap leaves room for that and bounds the response. */
+        const val MAX_TRACK_POINTS = 20_000
     }
 
     fun avlReports(
@@ -148,13 +153,7 @@ class AvlReadService(
         pageSize: Int,
     ): AvlReportPage {
         val feed = avlFeeds.findByCode(feedCode) ?: throw IllegalArgumentException("no avl feed '$feedCode'")
-        val zone = reportTimeZone(feed)
-        val localDate = LocalDate.parse(date)
-        val localStart = localDate.atTime(LocalTime.parse(startTime))
-        val localEnd = localDate.atTime(LocalTime.parse(endTime))
-        require(localEnd.isAfter(localStart)) { "end time must be after start time" }
-        val from = resolveAgencyLocalTime(localStart, zone, "start time")
-        val until = resolveAgencyLocalTime(localEnd, zone, "end time")
+        val (from, until) = reportWindow(feed, date, startTime, endTime)
 
         val requestedPage = page.coerceAtLeast(1)
         val requestedPageSize = pageSize.coerceIn(1, 100)
@@ -176,6 +175,51 @@ class AvlReadService(
             page = requestedPage,
             pageSize = requestedPageSize,
         )
+    }
+
+    /**
+     * Where one vehicle went in an agency-local window on [date]: every reported position, oldest first, capped
+     * at [MAX_TRACK_POINTS] (then `truncated`, with the oldest points kept).
+     */
+    fun vehicleTrack(
+        feedCode: String,
+        vehicleId: String,
+        date: String,
+        startTime: String,
+        endTime: String,
+    ): VehicleTrack {
+        val feed = avlFeeds.findByCode(feedCode) ?: throw IllegalArgumentException("no avl feed '$feedCode'")
+        val (from, until) = reportWindow(feed, date, startTime, endTime)
+        // One past the cap tells whether the window held more.
+        val rows = reports.findTrack(feed.code, vehicleId, from, until, MAX_TRACK_POINTS + 1)
+        return VehicleTrack(
+            points =
+                rows.take(MAX_TRACK_POINTS).map {
+                    VehicleTrackPoint(
+                        ts = it.ts.toString(),
+                        lat = it.lat,
+                        lon = it.lon,
+                        speedMps = it.speedMps,
+                        matchStatus = MatchStatus.valueOf(it.matchStatus.name),
+                    )
+                },
+            truncated = rows.size > MAX_TRACK_POINTS,
+        )
+    }
+
+    /** `[from, until]` for an agency-local time-of-day window on [date]; the end must be after the start. */
+    private fun reportWindow(
+        feed: eu.transittrack.avl.model.AvlFeed,
+        date: String,
+        startTime: String,
+        endTime: String,
+    ): Pair<Instant, Instant> {
+        val zone = reportTimeZone(feed)
+        val localDate = LocalDate.parse(date)
+        val localStart = localDate.atTime(LocalTime.parse(startTime))
+        val localEnd = localDate.atTime(LocalTime.parse(endTime))
+        require(localEnd.isAfter(localStart)) { "end time must be after start time" }
+        return resolveAgencyLocalTime(localStart, zone, "start time") to resolveAgencyLocalTime(localEnd, zone, "end time")
     }
 
     private fun reportTimeZone(feed: eu.transittrack.avl.model.AvlFeed): ZoneId =
