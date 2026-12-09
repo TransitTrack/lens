@@ -136,6 +136,37 @@ class TripClaimsTest {
     }
 
     @Test
+    fun `record of a failed state with a trip never displaces another vehicle's claim`() {
+        val claims = TripClaims.of(listOf(state("A", 1, adherenceSec = 240)), 300)
+
+        claims.record(state("B", 1, adherenceSec = 0, matched = false, stale = true, reportTs = t0.plusSeconds(60)))
+
+        val holder = claims.holderOf(1, "Z", t0.plusSeconds(60))
+        assertThat(holder?.vehicleId).isEqualTo("A")
+        assertThat(holder?.reportTs).isEqualTo(t0)
+    }
+
+    @Test
+    fun `record of a failed state refreshes its own claim`() {
+        val claims = TripClaims.of(listOf(state("A", 1)), 300)
+
+        claims.record(state("A", 1, matched = false, stale = true, reportTs = t0.plusSeconds(60)))
+
+        val holder = claims.holderOf(1, "Z", t0.plusSeconds(60))
+        assertThat(holder?.vehicleId).isEqualTo("A")
+        assertThat(holder?.reportTs).isEqualTo(t0.plusSeconds(60))
+    }
+
+    @Test
+    fun `a failed state may claim an unclaimed trip`() {
+        val claims = TripClaims.of(emptyList(), 300)
+
+        claims.record(state("A", 1, matched = false, stale = true))
+
+        assertThat(claims.holderOf(1, "Z", t0)?.vehicleId).isEqualTo("A")
+    }
+
+    @Test
     fun `record replaces the previous holder`() {
         val claims = TripClaims.of(listOf(state("A", 1)), 300)
 

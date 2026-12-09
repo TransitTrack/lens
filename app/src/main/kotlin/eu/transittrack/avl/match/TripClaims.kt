@@ -17,7 +17,7 @@ data class TripClaim(
  *
  * Every vehicle state that still carries a trip claims it, even one that is `stale` or whose last
  * report failed (`matched = false`): a holder briefly off the map keeps its trip until it is
- * dropped from its state. Freshness is bounded only by `maxAgeSec`, in [holderOf], against the
+ * dropped from its state. Only a matched state can take a trip from another vehicle. Freshness is bounded only by `maxAgeSec`, in [holderOf], against the
  * state's `reportTs`; a failed report that kept its trip carries its own `reportTs`, while a vehicle
  * that went silent keeps the `reportTs` of its last report and so stops counting after `maxAgeSec`.
  *
@@ -41,8 +41,10 @@ open class TripClaims(
     }
 
     /**
-     * Applies [state]: a state with a trip claims it (replacing any holder), whether or not it is
-     * `stale` or `matched`; a state without a trip releases the vehicle's claim.
+     * Applies [state]: a state without a trip releases the vehicle's claim. A matched state claims
+     * its trip, replacing any holder (the matcher already decided the takeover). A state that is not
+     * matched (its report failed, or it went stale) only keeps a claim: it refreshes its own hold or
+     * takes an unclaimed trip, but never replaces another vehicle's claim.
      */
     open fun record(state: VehicleStateView) {
         // Release only if the vehicle still holds its old trip; another vehicle may have taken it over since.
@@ -50,6 +52,7 @@ open class TripClaims(
             if (byTrip[old]?.vehicleId == state.vehicleId) byTrip.remove(old)
         }
         val tripRowId = state.tripRowId ?: return
+        if (!state.matched && byTrip[tripRowId] != null) return
         byTrip[tripRowId] = TripClaim(state.vehicleId, state.reportTs, state.scheduleAdherenceSec)
         tripByVehicle[state.vehicleId] = tripRowId
     }
