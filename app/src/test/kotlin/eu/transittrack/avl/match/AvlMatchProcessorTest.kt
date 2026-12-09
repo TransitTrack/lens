@@ -133,9 +133,11 @@ class AvlMatchProcessorTest(
 
     private fun feedRow(): AvlFeed = feeds.findById(feedId)!!
 
-    private fun t1Geom() =
+    private fun t1Geom() = tripGeom("T1")
+
+    private fun tripGeom(tripId: String) =
         factory.open(feedRow())!!.let { ctx ->
-            val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+            val trip = trips.findByTripId(ctx.revisionId, tripId)!!
             trip to ctx.patternGeometry(trip.tripPatternId!!)!!
         }
 
@@ -349,7 +351,7 @@ class AvlMatchProcessorTest(
         val (_, geom) = t1Geom()
 
         // At 08:10 on the outbound shape T1 is the only candidate (T2 starts 09:00, T3 ended 07:25,
-        // T5's stored run is 06:00–06:10, T4 runs the other way from 08:40), and bus-real holds it.
+        // T5's stored run is 00:00–00:10, T4 runs the other way from 08:40), and bus-real holds it.
         insertReport("bus-stray", stopPoint(geom, 2), ts(8, 10))
         processor.processBatch()
 
@@ -361,6 +363,34 @@ class AvlMatchProcessorTest(
         assertThat(stray.tripRowId).isNull()
         assertThat(stray.scheduleAdherenceSec).isNull()
         assertThat(stateOf("bus-real").tripRowId).isEqualTo(t1)
+    }
+
+    @Test
+    fun `a failed report keeps a frequency trip another vehicle shares until unmatchAfterFailures`() {
+        // T5 is frequency-based and stored with its template run as 00:00–00:10 service time, which
+        // makes it the only candidate around 00:05.
+        val (trip, geom) = tripGeom("T5")
+        assertThat(trip.frequencyBased).isEqualTo(true)
+        val len = geom.line.lengthM
+        val mid = geom.line.pointAt(0.5 * len)
+
+        insertReport("bus-f1", geom.line.pointAt(0.6 * len), ts(0, 5))
+        processor.processBatch()
+        insertReport("bus-f2", geom.line.pointAt(0.3 * len), ts(0, 5))
+        processor.processBatch()
+        assertThat(stateOf("bus-f1").tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-f2").tripRowId).isEqualTo(trip.id)
+
+        // Frequency trips are never held against another vehicle, so bus-f1 running T5 doesn't take it from bus-f2.
+        insertReport("bus-f2", Point(mid.lat + 0.05, mid.lon + 0.05), ts(0, 6))
+        processor.processBatch()
+
+        val f2 = stateOf("bus-f2")
+        assertThat(f2.matched).isFalse()
+        assertThat(f2.stale).isTrue()
+        assertThat(f2.consecutiveFailures).isEqualTo(1)
+        assertThat(f2.tripRowId).isEqualTo(trip.id)
+        assertThat(stateOf("bus-f1").tripRowId).isEqualTo(trip.id)
     }
 
     @Test
