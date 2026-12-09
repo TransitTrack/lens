@@ -170,7 +170,8 @@ export interface DirectionAdherence {
 /**
  * Merges stop sequences (tokens `stopId#occurrence`) into one route order. The longest sequence
  * is the base; the others merge in by descending length, each unseen token landing right after
- * its predecessor in that sequence. Ties in length are broken by the joined token string, so the
+ * its predecessor in that sequence; a token that only sits before the current position is
+ * left where it is (never duplicated). Ties in length are broken by the joined token string, so the
  * result never depends on input order.
  */
 export function mergeStopSequences(sequences: readonly (readonly string[])[]): string[] {
@@ -185,6 +186,10 @@ export function mergeStopSequences(sequences: readonly (readonly string[])[]): s
       const i = merged.indexOf(token, pos + 1)
       if (i >= 0) {
         pos = i
+      } else if (merged.includes(token)) {
+        // Present only before the current position: the orders contradict, so keep the base
+        // order rather than duplicating the token.
+        continue
       } else {
         merged.splice(pos + 1, 0, token)
         pos = pos + 1

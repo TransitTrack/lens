@@ -52,6 +52,12 @@ describe('mergeStopSequences', () => {
     expect(mergeStopSequences([['A#0', 'B#0', 'A#1']])).toEqual(['A#0', 'B#0', 'A#1'])
     expect(mergeStopSequences([['A#0', 'B#0', 'A#1'], ['B#0', 'A#1']])).toEqual(['A#0', 'B#0', 'A#1'])
   })
+  it('keeps the base order for a short-turn run that revisits the origin terminal', () => {
+    expect(mergeStopSequences([['A#0', 'B#0', 'C#0', 'A#1'], ['C#0', 'A#0']])).toEqual(['A#0', 'B#0', 'C#0', 'A#1'])
+  })
+  it('never duplicates a token for contradictory orders', () => {
+    expect(mergeStopSequences([['A#0', 'B#0', 'C#0'], ['C#0', 'A#0']])).toEqual(['A#0', 'B#0', 'C#0'])
+  })
   it('is independent of input order', () => {
     const expected = ['A', 'B', 'C', 'D', 'E']
     expect(mergeStopSequences([['C', 'D', 'E'], ['A', 'B', 'C', 'D', 'E']])).toEqual(expected)
