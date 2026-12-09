@@ -243,6 +243,18 @@ function toggleBlock(r: AdherenceSummaryRow) {
   selectedBlock.value = selectedBlock.value === r.key ? null : r.key
 }
 
+// A block's own report, for the same dates: it follows the vehicle across every route the block runs.
+function blockLink(blockId: string) {
+  return {
+    path: feedPath('/reports/adherence-block'),
+    query: {
+      blockId,
+      startDate: submitted.value?.startDate,
+      endDate: submitted.value?.endDate,
+    },
+  }
+}
+
 function tripRowLink(r: AdherenceSummaryRow) {
   return {
     path: feedPath('/reports/adherence-trip'),
@@ -533,13 +545,18 @@ async function printPdf() {
                 </tr>
               </thead>
               <tbody>
+                <!-- A block opens its own report; trips without a block have none, so that row narrows this report instead. -->
                 <tr
                   v-for="b in blockRows"
                   :key="b.key"
-                  class="cursor-pointer border-b border-default hover:bg-elevated/40"
-                  @click="toggleBlock(b); tab = 'stops'"
+                  class="border-b border-default"
+                  :class="b.key === NO_BLOCK ? 'cursor-pointer hover:bg-elevated/40' : ''"
+                  @click="b.key === NO_BLOCK && (toggleBlock(b), tab = 'stops')"
                 >
-                  <td class="py-2 font-medium text-primary">{{ blockLabel(b) }}</td>
+                  <td class="py-2 font-medium">
+                    <span v-if="b.key === NO_BLOCK" class="text-primary">{{ blockLabel(b) }}</span>
+                    <NuxtLink v-else :to="blockLink(b.key)" class="text-primary hover:underline">{{ blockLabel(b) }}</NuxtLink>
+                  </td>
                   <td class="py-2 text-right tabular-nums">{{ b.tripCount }}</td>
                   <td class="py-2 text-right tabular-nums">{{ b.sampleCount }}</td>
                   <td class="py-2 text-right tabular-nums">{{ formatAdherence(Math.round(b.meanAdherenceSec), $t) }}</td>
@@ -567,7 +584,7 @@ async function printPdf() {
                   </td>
                   <td class="py-2">{{ r.serviceDate }}</td>
                   <td class="py-2">
-                    <button v-if="r.blockId" type="button" class="text-primary hover:underline" @click="selectedBlock = r.blockId; tab = 'stops'">{{ r.blockId }}</button>
+                    <NuxtLink v-if="r.blockId" :to="blockLink(r.blockId)" class="text-primary hover:underline">{{ r.blockId }}</NuxtLink>
                     <span v-else class="text-dimmed">—</span>
                   </td>
                   <td class="py-2 text-right tabular-nums">{{ formatAdherence(Math.round(r.meanAdherenceSec), $t) }}</td>
