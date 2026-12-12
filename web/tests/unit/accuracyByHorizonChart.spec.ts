@@ -20,4 +20,20 @@ describe('AccuracyByHorizonChart', () => {
     expect(wrapper.text()).toContain('Schedule Adherence')
     expect(wrapper.find('circle title').text()).toBe('Kalman · ≤ 1 min: 20 s')
   })
+
+  it('keeps labels at their CSS size with short axis labels that are not clipped', async () => {
+    const wrapper = await mountSuspended(AccuracyByHorizonChart, {
+      props: { rows, algorithms: ['KALMAN', 'SCHEDULE_ADHERENCE'], leadLabel: (s: number) => `≤ ${s / 60} min` },
+    })
+
+    const svg = wrapper.find('svg')
+    // Drawn 1:1 in pixels, not stretched by the viewBox.
+    expect(svg.attributes('width')).toBe(svg.attributes('viewBox')!.split(' ')[2])
+    const labels = wrapper.findAll('text').map((t) => t.text())
+    expect(labels).toContain('1 min')
+    expect(labels).toContain('30 s')
+    expect(labels.some((l) => l.includes('00 s'))).toBe(false)
+    const lead = wrapper.findAll('text').filter((t) => t.text().startsWith('≤'))
+    expect(lead.map((t) => t.attributes('text-anchor'))).toEqual(['start', 'end'])
+  })
 })
