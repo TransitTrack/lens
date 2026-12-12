@@ -48,3 +48,6 @@ docs/superpowers/
 .worktrees/
 
 node_modules
+
+# Database dumps
+*.dump
