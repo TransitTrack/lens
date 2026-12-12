@@ -51,6 +51,17 @@ class StopPathRepository : RevisionScopedRepository<StopPath>(StopPathTable) {
             .orderBy(StopPathTable.stopPathIndex)
             .map(StopPathTable::read)
 
+    /** The stop paths of [tripPatternIds], each pattern's rows in path order. */
+    fun findByTripPatternsOrdered(
+        revisionId: Long,
+        tripPatternIds: Collection<Long>,
+    ): List<StopPath> =
+        StopPathTable
+            .selectAll()
+            .where { (StopPathTable.revisionId eq revisionId) and (StopPathTable.tripPatternId inList tripPatternIds) }
+            .orderBy(StopPathTable.tripPatternId to SortOrder.ASC, StopPathTable.stopPathIndex to SortOrder.ASC)
+            .map(StopPathTable::read)
+
     fun findByStopId(
         revisionId: Long,
         stopId: String,
@@ -88,6 +99,17 @@ class ScheduleTimeRepository : RevisionScopedRepository<ScheduleTime>(ScheduleTi
             .selectAll()
             .where { (ScheduleTimeTable.revisionId eq revisionId) and (ScheduleTimeTable.tripId eq tripId) }
             .orderBy(ScheduleTimeTable.stopPathIndex)
+            .map(ScheduleTimeTable::read)
+
+    /** The schedules of [tripIds], each trip's rows in stop-path order. */
+    fun findByTripsOrdered(
+        revisionId: Long,
+        tripIds: Collection<Long>,
+    ): List<ScheduleTime> =
+        ScheduleTimeTable
+            .selectAll()
+            .where { (ScheduleTimeTable.revisionId eq revisionId) and (ScheduleTimeTable.tripId inList tripIds) }
+            .orderBy(ScheduleTimeTable.tripId to SortOrder.ASC, ScheduleTimeTable.stopPathIndex to SortOrder.ASC)
             .map(ScheduleTimeTable::read)
 
     fun findByTripsAtStopPaths(
@@ -184,6 +206,15 @@ class BlockTripRepository : RevisionScopedRepository<BlockTrip>(BlockTripTable) 
             .selectAll()
             .where { (BlockTripTable.revisionId eq revisionId) and (BlockTripTable.blockId inList blockIds) }
             .orderBy(BlockTripTable.blockId to SortOrder.ASC, BlockTripTable.listIndex to SortOrder.ASC)
+            .map(BlockTripTable::read)
+
+    fun findByTripIds(
+        revisionId: Long,
+        tripIds: Collection<Long>,
+    ): List<BlockTrip> =
+        BlockTripTable
+            .selectAll()
+            .where { (BlockTripTable.revisionId eq revisionId) and (BlockTripTable.tripId inList tripIds) }
             .map(BlockTripTable::read)
 
     fun findByTripId(

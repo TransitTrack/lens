@@ -54,6 +54,9 @@ private const val WRONG_BRANCH_BEHIND_M = 300.0
 /** How long after a match later positions are looked at to judge whether it was on the wrong branch. */
 private const val WRONG_BRANCH_WINDOW_SEC = 900L
 
+/** Ids per `IN (...)` list, well under Postgres's 65,535 bind parameters. */
+private const val BATCH = 10_000
+
 /** One vehicle's share of one trip execution: `(tripRowId, serviceDate, vehicleId)`. */
 private typealias VehicleRunKey = Triple<Long, LocalDate, String>
 
@@ -173,30 +176,28 @@ class StopPassageDerivationService(
                 .flatMap { avlReports.findAllById(it) }
                 .associateBy { it.id }
 
-        val tripCache = mutableMapOf<Long, Trip?>()
-
-        fun tripFor(tripRowId: Long): Trip? = tripCache.getOrPut(tripRowId) { trips.findById(tripRowId) }
+        val tripsById =
+            matches
+                .map { it.tripRowId }
+                .distinct()
+                .chunked(20_000)
+                .flatMap { trips.findAllById(it) }
+                .associateBy { it.id!! }
 
         val resolved =
             matches.mapNotNull { match ->
                 val report = reportsById[match.avlReportId] ?: return@mapNotNull null
-                val trip = tripFor(match.tripRowId) ?: return@mapNotNull null
+                val trip = tripsById[match.tripRowId] ?: return@mapNotNull null
                 if (!isPlausible(match, trip)) return@mapNotNull null
                 val serviceDate = inferServiceDate(report, trip.startTimeSec, zone)
                 ResolvedMatch(match, trip, serviceDate)
             }
 
-        val scheduleCache = mutableMapOf<Long, List<ScheduleTime>>()
-        val stopPathCache = mutableMapOf<Long, List<StopPath>>()
-        val stopCache = mutableMapOf<Long, Map<String, Stop>>()
-        val blockIdCache = mutableMapOf<Long, String?>()
+        val reference = loadReference(resolved.map { it.trip }.distinctBy { it.id!! })
 
         // The trip's GTFS block_id, else the block derivation put it in: feeds that omit block_id
         // still get inferred blocks, and block reports group by them.
-        fun blockIdOf(trip: Trip): String? =
-            trip.blockId ?: blockIdCache.getOrPut(trip.id!!) {
-                blockTrips.findByTripId(trip.revisionId, trip.id!!)?.let { blocks.findById(it.blockId)?.blockId }
-            }
+        fun blockIdOf(trip: Trip): String? = trip.blockId ?: reference.inferredBlockIds[trip.id!!]
 
         return resolved
             .groupBy { Triple(it.trip.id!!, it.serviceDate, it.match.vehicleId) }
@@ -222,20 +223,10 @@ class StopPassageDerivationService(
                 // revision has since changed), and looking it up under the current revision would
                 // silently return zero rows instead of the real schedule/pattern shape it was
                 // actually matched under.
-                val tripRevisionId = trip.revisionId
-                val schedule =
-                    scheduleCache.getOrPut(tripRowId) { scheduleTimes.findByTripOrdered(tripRevisionId, tripRowId) }
-                val paths =
-                    stopPathCache.getOrPut(tripPatternId) {
-                        stopPaths.findByTripPatternOrdered(tripRevisionId, tripPatternId)
-                    }
+                val schedule = reference.schedules[tripRowId].orEmpty()
+                val paths = reference.stopPaths[tripPatternId].orEmpty()
                 val stopIdByIndex = paths.associate { it.stopPathIndex to it.stopId }
-                val stopById =
-                    stopCache.getOrPut(tripPatternId) {
-                        stops
-                            .findByStopIds(tripRevisionId, paths.map { it.stopId }.distinct())
-                            .associateBy { it.stopId }
-                    }
+                val stopById = reference.stops[trip.revisionId].orEmpty()
 
                 val plausibleProgress = mutableListOf<VehicleMatch>()
                 for (match in group.map { it.match }.sortedBy { it.ts }) {
@@ -434,6 +425,59 @@ class StopPassageDerivationService(
         val trip: Trip,
         val serviceDate: LocalDate,
     )
+
+    /** Schedules, stop paths, stops and inferred block ids of [trips], keyed for [derive]'s lookups. */
+    private class Reference(
+        /** Trip row id to its schedule, in stop-path order. */
+        val schedules: Map<Long, List<ScheduleTime>>,
+        /** Trip pattern id to its stop paths, in path order. */
+        val stopPaths: Map<Long, List<StopPath>>,
+        /** Revision id to the stops on the loaded patterns, by stop id. */
+        val stops: Map<Long, Map<String, Stop>>,
+        /** Trip row id to the block the block derivation put it in, for trips without a GTFS block_id. */
+        val inferredBlockIds: Map<Long, String>,
+    )
+
+    /**
+     * Loads everything [derive] needs about [trips] in a few batched queries per revision (each trip's
+     * own revision: a historical match may belong to an older one), instead of a handful per trip.
+     */
+    private fun loadReference(trips: List<Trip>): Reference {
+        val schedules = HashMap<Long, MutableList<ScheduleTime>>()
+        val paths = HashMap<Long, MutableList<StopPath>>()
+        val stopsByRevision = HashMap<Long, Map<String, Stop>>()
+        val inferredBlockIds = HashMap<Long, String>()
+        for ((revisionId, revisionTrips) in trips.groupBy { it.revisionId }) {
+            revisionTrips.map { it.id!! }.chunked(BATCH).forEach { ids ->
+                scheduleTimes.findByTripsOrdered(revisionId, ids).groupByTo(schedules) { it.tripId }
+            }
+            val patternIds = revisionTrips.mapNotNull { it.tripPatternId }.distinct()
+            val revisionPaths = patternIds.chunked(BATCH).flatMap { stopPaths.findByTripPatternsOrdered(revisionId, it) }
+            revisionPaths.groupByTo(paths) { it.tripPatternId }
+            stopsByRevision[revisionId] =
+                revisionPaths
+                    .map { it.stopId }
+                    .distinct()
+                    .chunked(BATCH)
+                    .flatMap { stops.findByStopIds(revisionId, it) }
+                    .associateBy { it.stopId }
+            val blockRowByTrip =
+                revisionTrips
+                    .filter { it.blockId == null }
+                    .map { it.id!! }
+                    .chunked(BATCH)
+                    .flatMap { blockTrips.findByTripIds(revisionId, it) }
+                    .associate { it.tripId to it.blockId }
+            val blockIdByRow =
+                blockRowByTrip.values
+                    .distinct()
+                    .chunked(BATCH)
+                    .flatMap { blocks.findAllById(it) }
+                    .associate { it.id!! to it.blockId }
+            blockRowByTrip.forEach { (tripRowId, blockRowId) -> blockIdByRow[blockRowId]?.let { inferredBlockIds[tripRowId] = it } }
+        }
+        return Reference(schedules, paths, stopsByRevision, inferredBlockIds)
+    }
 
     /**
      * Whether [match] is plausibly a vehicle running [trip]: always for frequency-based and
