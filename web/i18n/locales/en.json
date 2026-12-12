@@ -273,6 +273,7 @@
       "lastUpdate": "Last update:",
       "updated": "Updated:",
       "noTripProgress": "No trip progress",
+      "noSignal": "No signal · {age}",
       "tripCompleted": "{percent}% of trip completed",
       "complete": "{distance} complete",
       "left": "{distance} left",
@@ -284,6 +285,7 @@
     "legend": {
       "matched": "Matched",
       "stale": "Stale",
+      "noSignal": "No signal for {minutes}+ min",
       "unmatched": "Unmatched",
       "heading": "Heading"
     },

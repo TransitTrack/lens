@@ -273,6 +273,7 @@
       "lastUpdate": "Dernière mise à jour :",
       "updated": "Mis à jour :",
       "noTripProgress": "Aucune progression du voyage",
+      "noSignal": "Sans signal · {age}",
       "tripCompleted": "{percent} % du voyage effectué",
       "complete": "{distance} parcourus",
       "left": "{distance} restants",
@@ -284,6 +285,7 @@
     "legend": {
       "matched": "Apparié",
       "stale": "Obsolète",
+      "noSignal": "Sans signal depuis {minutes}+ min",
       "unmatched": "Non apparié",
       "heading": "Cap"
     },

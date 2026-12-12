@@ -273,6 +273,7 @@
       "lastUpdate": "Ostatnia aktualizacja:",
       "updated": "Zaktualizowano:",
       "noTripProgress": "Brak postępu kursu",
+      "noSignal": "Brak sygnału · {age}",
       "tripCompleted": "Ukończono {percent}% kursu",
       "complete": "{distance} przejechane",
       "left": "{distance} do końca",
@@ -284,6 +285,7 @@
     "legend": {
       "matched": "Dopasowany",
       "stale": "Nieaktualny",
+      "noSignal": "Brak sygnału od {minutes}+ min",
       "unmatched": "Niedopasowany",
       "heading": "Kierunek jazdy"
     },

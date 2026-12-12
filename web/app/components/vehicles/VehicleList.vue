@@ -7,6 +7,7 @@ import { useUnits } from '~/composables/useUnits'
 import { hexColor, routeTextColor } from '~/utils/gtfs'
 import { sortVehicles } from '~/utils/vehicleFilters'
 import { coarseAgeLabel } from '~/utils/vehicleTelemetry'
+import { isSignalLost } from '~/utils/vehicleSignal'
 import { useFeeds } from '~/composables/useFeeds'
 import { useVehicleListPrefs } from '~/composables/useVehicleListPrefs'
 
@@ -81,6 +82,14 @@ function tripProgress(vehicle: VehicleRow): TripProgress | null {
     travelledM,
     remainingM: Math.max(0, totalM - travelledM),
   }
+}
+
+// Ticks so the "no signal" mark appears even when no poll brings new data.
+// VueUse 15 ignores `interval` (it ticks every frame unless given a scheduler).
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 15_000) })
+
+function signalLost(vehicle: VehicleRow): boolean {
+  return isSignalLost(vehicle.reportTs, now.value.getTime())
 }
 
 function reportAge(iso: string): string {
@@ -185,7 +194,16 @@ function rowActions(vehicle: VehicleRow): DropdownMenuItem[][] {
       </div>
 
       <div class="min-w-34 flex-1">
-        <template v-if="tripProgress(vehicle)">
+        <!-- A silent vehicle's trip progress is as old as its last report: say so instead. -->
+        <div
+          v-if="signalLost(vehicle)"
+          class="flex items-center gap-2 text-sm text-muted"
+          :data-testid="`vehicle-no-signal-${vehicle.vehicleId}`"
+        >
+          <UIcon name="i-lucide-signal-low" class="size-4 shrink-0" />
+          <span>{{ $t('vehicles.list.noSignal', { age: reportAge(vehicle.reportTs) }) }}</span>
+        </div>
+        <template v-else-if="tripProgress(vehicle)">
           <div class="flex items-center justify-between gap-2 text-xs">
             <UBadge
               v-if="vehicle.trip?.route"
@@ -268,7 +286,10 @@ function rowActions(vehicle: VehicleRow): DropdownMenuItem[][] {
         <span class="text-sm font-medium tabular-nums" :class="adherenceTextClass(vehicle)">
           {{ formatAdherence(vehicle.scheduleAdherenceSec, t) }}
         </span>
-        <span class="text-xs text-dimmed">{{ units.speed(vehicle.speedMps) }}</span>
+        <!-- The last reported speed of a silent vehicle says nothing about it now. -->
+        <span v-if="!signalLost(vehicle)" class="text-xs text-dimmed">{{
+          units.speed(vehicle.speedMps)
+        }}</span>
       </div>
       <div>
         <UDropdownMenu

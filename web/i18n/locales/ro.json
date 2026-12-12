@@ -273,6 +273,7 @@
       "lastUpdate": "Ultima actualizare:",
       "updated": "Actualizat:",
       "noTripProgress": "Fără progres al cursei",
+      "noSignal": "Fără semnal · {age}",
       "tripCompleted": "Cursă parcursă în proporție de {percent}%",
       "complete": "parcurs: {distance}",
       "left": "rămas: {distance}",
@@ -284,6 +285,7 @@
     "legend": {
       "matched": "Asociat",
       "stale": "Învechit",
+      "noSignal": "Fără semnal de {minutes}+ min",
       "unmatched": "Neasociat",
       "heading": "Orientare"
     },

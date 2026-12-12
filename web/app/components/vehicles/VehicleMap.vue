@@ -10,6 +10,7 @@ import FeedNetworkLayer from '~/components/map/FeedNetworkLayer.vue'
 import { hideBasemapLabels, useMapStyle } from '~/composables/useMapStyle'
 import { useFeedGeometry } from '~/composables/useFeedGeometry'
 import { extentToBounds } from '~/utils/mapBounds'
+import { isSignalLost } from '~/utils/vehicleSignal'
 import type { LngLatBoundsExtent } from '~/utils/joins/extent'
 
 export interface SelectedRouteOverlay {
@@ -230,12 +231,17 @@ watch(
 // of the multi-second main-thread stall on refresh. A GeoJSON source backing
 // a single symbol layer moves that work into maplibre's native `setData`,
 // which diffs/repaints on the compositor instead of the Vue tree.
-type VehicleState = 'stale' | 'stopped' | 'matched' | 'unmatched'
+type VehicleState = 'noSignal' | 'stale' | 'stopped' | 'matched' | 'unmatched'
 
 const STOPPED_SPEED_MPS = 0.5
 const STOPPED_DISTANCE_M = 10
 
-function stateFor(v: VehicleRow): VehicleState {
+// Ticks so a vehicle that stops reporting turns to "no signal" even when no poll brings new data.
+// VueUse 15 ignores `interval` (it ticks every frame unless given a scheduler).
+const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 15_000) })
+
+function stateFor(v: VehicleRow, nowMs: number): VehicleState {
+  if (isSignalLost(v.reportTs, nowMs)) return 'noSignal'
   if (v.stale) return 'stale'
   if (
     v.speedMps != null &&
@@ -249,6 +255,7 @@ function stateFor(v: VehicleRow): VehicleState {
 }
 
 const STATE_COLORS: Record<VehicleState, string> = {
+  noSignal: '#64748b',
   stale: '#f59e0b',
   stopped: '#f50b0b',
   matched: '#22c55e',
@@ -260,13 +267,15 @@ const vehiclesGeoJson = computed<GeoJSON.FeatureCollection>(() => ({
   features: props.vehicles
     .filter((v) => v.position)
     .map((v) => {
-      const hasBearing = v.bearing != null && Number.isFinite(v.bearing)
+      const state = stateFor(v, now.value.getTime())
+      // A silent vehicle's last heading is old news: its icon is drawn upright, without an arrow.
+      const hasBearing = state !== 'noSignal' && v.bearing != null && Number.isFinite(v.bearing)
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [v.position.lon, v.position.lat] },
         properties: {
           vehicleId: v.vehicleId,
-          state: stateFor(v),
+          state,
           selected: v.vehicleId === props.selectedVehicleId,
           hasBearing,
           bearing: hasBearing ? v.bearing : 0,
@@ -377,11 +386,14 @@ watch(
 
 // Same visual language as VehicleHeadingMarker.vue (`.vhm--halo`, `.vhm__arrow`,
 // `.vhm__dot`), pre-rendered to canvas: an arrow variant for moving vehicles,
-// a dot variant for those without a bearing, and an amber pause variant.
+// a dot variant for those without a bearing, a red pause variant, and a
+// weak-signal variant (one of three bars lit) for vehicles that went silent.
+type IconGlyph = 'none' | 'paused' | 'signal'
+
 function drawVehicleIcon(
   color: string,
   arrow: boolean,
-  paused: boolean,
+  glyph: IconGlyph,
   contrastColor: string,
 ): ImageData {
   const size = 42
@@ -404,7 +416,29 @@ function drawVehicleIcon(
   ctx.fill()
   ctx.shadowColor = 'transparent'
 
-  if (paused) {
+  if (glyph === 'signal') {
+    const dotR = haloR * 0.737
+    ctx.beginPath()
+    ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = contrastColor
+    ctx.stroke()
+
+    // Three rising signal bars, only the shortest one lit.
+    const barW = 3.5
+    const gap = 1.75
+    const baseY = cy + 6.5
+    const heights = [5, 9, 13]
+    const left = cx - (barW * 3 + gap * 2) / 2
+    heights.forEach((h, i) => {
+      ctx.globalAlpha = i === 0 ? 1 : 0.35
+      ctx.fillStyle = contrastColor
+      ctx.fillRect(left + i * (barW + gap), baseY - h, barW, h)
+    })
+    ctx.globalAlpha = 1
+  } else if (glyph === 'paused') {
     const dotR = haloR * 0.737
     ctx.beginPath()
     ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
@@ -460,9 +494,9 @@ function iconId(state: VehicleState, arrow: boolean): string {
 function buildVehicleIcons(contrastColor: string): Record<string, ImageData> {
   const icons: Record<string, ImageData> = {}
   for (const [state, color] of Object.entries(STATE_COLORS) as [VehicleState, string][]) {
-    const paused = state === 'stopped'
-    icons[iconId(state, true)] = drawVehicleIcon(color, true, paused, contrastColor)
-    icons[iconId(state, false)] = drawVehicleIcon(color, false, paused, contrastColor)
+    const glyph: IconGlyph = state === 'stopped' ? 'paused' : state === 'noSignal' ? 'signal' : 'none'
+    icons[iconId(state, true)] = drawVehicleIcon(color, true, glyph, contrastColor)
+    icons[iconId(state, false)] = drawVehicleIcon(color, false, glyph, contrastColor)
   }
   return icons
 }
@@ -647,6 +681,8 @@ watch(
             'icon-image': [
               'match',
               ['get', 'state'],
+              'noSignal',
+              iconId('noSignal', false),
               'stale',
               ['case', ['get', 'hasBearing'], iconId('stale', true), iconId('stale', false)],
               'stopped',

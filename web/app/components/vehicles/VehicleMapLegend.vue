@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SIGNAL_LOST_AFTER_SEC } from '~/utils/vehicleSignal'
+
 const { t } = useI18n()
 const items = computed(() => [
   { color: '#22c55e', label: t('vehicles.legend.matched') },
@@ -17,6 +19,12 @@ const items = computed(() => [
         :style="{ backgroundColor: item.color }"
       />
       <span class="text-muted">{{ item.label }}</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <UIcon name="i-lucide-signal-low" class="size-3 text-[#64748b] dark:text-slate-400" />
+      <span class="text-muted">{{
+        $t('vehicles.legend.noSignal', { minutes: SIGNAL_LOST_AFTER_SEC / 60 })
+      }}</span>
     </div>
     <div class="mt-0.5 flex items-center gap-2 border-t border-default pt-1">
       <UIcon name="i-lucide-navigation" class="size-3 text-dimmed" />
