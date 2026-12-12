@@ -16,16 +16,16 @@ export default defineAppConfig({
     // of 32 px with 14 px) and more rounded (`rounded-xl` instead of `rounded-md`), so fields are
     // comfortable to read and hit. Set per component here, not per usage; a field that truly needs
     // to be dense can still pass an explicit `size`.
-    input: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    inputDate: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    inputTime: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    inputNumber: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    inputMenu: { slots: { base: 'rounded-xl', content: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    inputTags: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    select: { slots: { base: 'rounded-xl', content: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    selectMenu: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    textarea: { slots: { base: 'rounded-xl' }, defaultVariants: { size: 'xl' } },
-    formField: { defaultVariants: { size: 'xl' } },
+    input: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    inputDate: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    inputTime: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    inputNumber: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    inputMenu: { slots: { base: 'rounded-lg', content: 'rounded-xl' }, defaultVariants: { size: 'lg' } },
+    inputTags: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'xl' } },
+    select: { slots: { base: 'rounded-lg', content: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    selectMenu: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    textarea: { slots: { base: 'rounded-lg' }, defaultVariants: { size: 'lg' } },
+    formField: { defaultVariants: { size: 'lg' } },
     colors: {
       primary: 'blue',
       neutral: 'zinc',
