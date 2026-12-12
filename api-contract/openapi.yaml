@@ -3056,7 +3056,7 @@ paths:
       - Predictions
       summary: Recent, paired prediction-error statistics, overall and by actual lead time. Compares currently configured
         algorithms unless algorithm restricts to one. Optional route, direction and observation-time context filters apply
-        before pairing.
+        before pairing. A startDate/endDate range (agency-local, inclusive) replaces sinceDays.
       parameters:
       - name: feedCode
         in: path
@@ -3076,6 +3076,18 @@ paths:
           type: integer
           format: int32
           default: 7
+      - name: startDate
+        in: query
+        required: false
+        description: First agency-local date (YYYY-MM-DD) of actual arrivals to score; requires endDate. Replaces sinceDays.
+        schema:
+          type: string
+      - name: endDate
+        in: query
+        required: false
+        description: Last agency-local date (YYYY-MM-DD, inclusive) of actual arrivals to score; requires startDate.
+        schema:
+          type: string
       - name: routeId
         in: query
         required: false
@@ -3134,6 +3146,100 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /feeds/{feedCode}/avl/prediction-accuracy/trips:
+    get:
+      operationId: tripPredictionAccuracy
+      tags:
+      - Predictions
+      summary: The scored trips of a route on one service date, each with every algorithm's prediction error over all
+        lead times, earliest trip first. Only trips with at least one scored prediction are listed.
+      parameters:
+      - name: feedCode
+        in: path
+        required: true
+        description: Feed code; a feed's real-time (AVL) side shares its code.
+        schema:
+          type: string
+      - name: routeId
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: serviceDate
+        in: query
+        required: true
+        description: Agency-local service date, YYYY-MM-DD.
+        schema:
+          type: string
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+          default: 100
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TripPredictionAccuracy'
+          headers:
+            X-Total-Count:
+              description: Total matching rows before pagination.
+              required: true
+              schema:
+                type: integer
+                minimum: 0
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+  /feeds/{feedCode}/avl/prediction-accuracy/trips/{tripId}:
+    get:
+      operationId: tripPredictionReplay
+      tags:
+      - Predictions
+      summary: What every algorithm predicted for each stop of one trip on a past service date, at each lead time, next
+        to the actual arrival. One run per vehicle that served the trip; stops without a scored arrival are kept, empty.
+      parameters:
+      - name: feedCode
+        in: path
+        required: true
+        description: Feed code; a feed's real-time (AVL) side shares its code.
+        schema:
+          type: string
+      - name: tripId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: serviceDate
+        in: query
+        required: true
+        description: Agency-local service date, YYYY-MM-DD.
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPredictionReplay'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
   /feeds/{feedCode}/avl/stops/{stopId}/predictions:
     get:
       operationId: stopPredictions
@@ -6951,6 +7057,185 @@ components:
       - pairedSampleCount
       - confidenceSampleCount
       - byHorizon
+    TripPredictionAccuracy:
+      type: object
+      properties:
+        tripId:
+          type: string
+        routeId:
+          type: string
+        directionId:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+        tripHeadsign:
+          anyOf:
+          - type: string
+          - type: 'null'
+        startSec:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+          description: Scheduled start, seconds after the service day's start (may pass 24 h).
+        vehicleIds:
+          type: array
+          items:
+            type: string
+        stopCount:
+          type: integer
+          format: int32
+          description: Stops with a scored actual arrival.
+        byAlgorithm:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripAlgorithmError'
+      required:
+      - tripId
+      - routeId
+      - vehicleIds
+      - stopCount
+      - byAlgorithm
+    TripAlgorithmError:
+      type: object
+      description: One algorithm's error over every scored prediction of a trip, all lead times together.
+      properties:
+        algorithm:
+          $ref: '#/components/schemas/PredictionAlgorithm'
+        sampleCount:
+          type: integer
+          format: int32
+        meanAbsErrorSec:
+          anyOf:
+          - type: number
+            format: double
+          - type: 'null'
+        meanErrorSec:
+          anyOf:
+          - type: number
+            format: double
+          - type: 'null'
+          description: Actual minus predicted; positive means vehicles got there later than predicted.
+      required:
+      - algorithm
+      - sampleCount
+    TripPredictionReplay:
+      type: object
+      properties:
+        tripId:
+          type: string
+        routeId:
+          type: string
+        directionId:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+        tripHeadsign:
+          anyOf:
+          - type: string
+          - type: 'null'
+        serviceDate:
+          type: string
+        algorithms:
+          type: array
+          items:
+            $ref: '#/components/schemas/PredictionAlgorithm'
+        horizonsSec:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Lead-time horizons with at least one scored prediction, shortest first.
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/TripPredictionRun'
+      required:
+      - tripId
+      - routeId
+      - serviceDate
+      - algorithms
+      - horizonsSec
+      - runs
+    TripPredictionRun:
+      type: object
+      description: One vehicle's run of the trip.
+      properties:
+        vehicleId:
+          type: string
+        stops:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplayStop'
+      required:
+      - vehicleId
+      - stops
+    ReplayStop:
+      type: object
+      properties:
+        stopPathIndex:
+          type: integer
+          format: int32
+        stopId:
+          type: string
+        stopName:
+          anyOf:
+          - type: string
+          - type: 'null'
+        scheduledArrival:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO-8601 instant; null for frequency-based and unscheduled trips.
+        actualArrival:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO-8601 instant of the scored crossing; null when the stop has none.
+        predictions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReplayPrediction'
+      required:
+      - stopPathIndex
+      - stopId
+      - predictions
+    ReplayPrediction:
+      type: object
+      description: The earliest scored prediction of one algorithm in one lead-time horizon.
+      properties:
+        algorithm:
+          $ref: '#/components/schemas/PredictionAlgorithm'
+        horizonSec:
+          type: integer
+          format: int32
+        predictedArrival:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO-8601 instant; null when the algorithm had no prediction for this snapshot.
+        errorSec:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+          description: Actual minus predicted, in seconds.
+        producedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO-8601 instant the prediction was issued.
+        leadSec:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+          description: Seconds from issuance to the actual arrival.
+      required:
+      - algorithm
+      - horizonSec
     PredictionAccuracyHorizon:
       type: object
       properties:

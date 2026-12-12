@@ -1,6 +1,7 @@
 package eu.transittrack.predict.read
 
 import java.time.Clock
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
@@ -180,14 +181,26 @@ class PredictionReadService(
         directionId: Int? = null,
         dayType: DayType? = null,
         timeBand: TimeBand? = null,
+        dates: ClosedRange<LocalDate>? = null,
     ): List<PredictionAccuracySummary> {
         require(sinceDays > 0) { "sinceDays must be > 0" }
         val feed = avlFeeds.findByCode(feedCode) ?: throw IllegalArgumentException("no avl feed '$feedCode'")
-        val since = clock.instant().minus(sinceDays.toLong(), ChronoUnit.DAYS)
+        // A date range is read in the agency's time zone, like the adherence reports.
+        val (since, until) =
+            if (dates != null) {
+                val zone = agencies.timezoneOf(revisionResolver.resolve(feed.gtfsFeedCode, null)) ?: ZoneId.systemDefault()
+                dates.start.atStartOfDay(zone).toInstant() to dates.endInclusive
+                    .plusDays(1)
+                    .atStartOfDay(zone)
+                    .toInstant()
+            } else {
+                val now = clock.instant()
+                now.minus(sinceDays.toLong(), ChronoUnit.DAYS) to now.plus(1, ChronoUnit.DAYS)
+            }
         val algorithms = algorithm?.let { listOf(it) } ?: feed.predictionAlgorithms.distinct()
         return accuracy
             .aggregateAccuracy(
-                feed.code, algorithms.map { it.ordinal.toShort() }, algorithms.size, since,
+                feed.code, algorithms.map { it.ordinal.toShort() }, algorithms.size, since, until,
                 routeId, directionId, dayType?.ordinal?.toShort(), timeBand?.ordinal?.toShort(),
             ).groupBy { it.algorithmOrdinal }
             .toSortedMap()

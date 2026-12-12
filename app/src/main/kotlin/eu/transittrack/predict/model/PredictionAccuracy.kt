@@ -4,6 +4,8 @@ import java.time.Instant
 
 import org.jetbrains.exposed.v1.core.IColumnType
 import org.jetbrains.exposed.v1.core.IntegerColumnType
+import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Sequence
@@ -29,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional
 
 import eu.transittrack.avl.model.AvlFeedTable
 import eu.transittrack.db.RowTable
+import eu.transittrack.gtfs.model.Trip
+import eu.transittrack.gtfs.model.TripTable
 import eu.transittrack.predict.PredictionAlgorithm
 import eu.transittrack.predict.learn.DayType
 import eu.transittrack.predict.learn.TimeBand
@@ -173,6 +177,7 @@ class PredictionAccuracyRepository {
         algorithms: Collection<Short>,
         algorithmCount: Int,
         since: Instant,
+        until: Instant,
         routeId: String?,
         directionId: Int?,
         dayType: Short?,
@@ -187,6 +192,7 @@ class PredictionAccuracyRepository {
                 add(text to feedCode)
                 algorithms.forEach { add(short to it) }
                 add(PredictionAccuracyTable.actualTs.columnType to since)
+                add(PredictionAccuracyTable.actualTs.columnType to until)
                 add(text to routeId)
                 add(text to routeId)
                 add(int to directionId)
@@ -257,6 +263,30 @@ class PredictionAccuracyRepository {
                     (PredictionAccuracyTable.createdAt less to) and PredictionAccuracyTable.errorSec.isNotNull()
             }.map(PredictionAccuracyTable::read)
 
+    /**
+     * Comparable (shared-snapshot) rows of [feedCode] whose actual crossing lies in [from]..[until)
+     * (exclusive), each with its trip: the trips of [routeId], or of public [tripId], in any revision.
+     */
+    fun findScoredForTrips(
+        feedCode: String,
+        routeId: String?,
+        tripId: String?,
+        from: Instant,
+        until: Instant,
+    ): List<Pair<PredictionAccuracy, Trip>> {
+        require(routeId != null || tripId != null) { "routeId or tripId is required" }
+        return PredictionAccuracyTable
+            .join(TripTable, JoinType.INNER, PredictionAccuracyTable.tripRowId, TripTable.id)
+            .selectAll()
+            .where {
+                (PredictionAccuracyTable.feedCode eq feedCode) and (PredictionAccuracyTable.actualTs greaterEq from) and
+                    (PredictionAccuracyTable.actualTs less until) and PredictionAccuracyTable.horizonSec.isNotNull() and
+                    PredictionAccuracyTable.actualLeadSec.isNotNull() and PredictionAccuracyTable.producedAt.isNotNull() and
+                    (if (routeId != null) TripTable.routeId eq routeId else Op.TRUE) and
+                    (if (tripId != null) TripTable.tripId eq tripId else Op.TRUE)
+            }.map { PredictionAccuracyTable.read(it) to TripTable.read(it) }
+    }
+
     fun findAll(): List<PredictionAccuracy> = PredictionAccuracyTable.selectAll().map(PredictionAccuracyTable::read)
 
     fun count(): Long = PredictionAccuracyTable.selectAll().count()
@@ -292,40 +322,52 @@ class PredictionAccuracyRepository {
         /** Replaced by one `?` per algorithm. */
         const val ALGORITHMS = ":algorithms"
 
-        // Raw SQL: CTEs, aggregate FILTER clauses, percentile_cont ... WITHIN GROUP and GROUPING SETS have no Exposed DSL form.
+        /**
+         * One shared snapshot: the predictions every algorithm made from the same position for the same
+         * crossing. Algorithms are counted per cohort with window functions rather than a self-join on these
+         * seven columns, which the planner can turn into a nested loop over every row of the window.
+         */
+        const val COHORT = "vehicle_id, trip_row_id, stop_path_index, horizon_sec, predicted_at, produced_at, actual_ts"
+
+        // Raw SQL: CTEs, window functions, aggregate FILTER clauses, percentile_cont ... WITHIN GROUP and GROUPING SETS have no Exposed DSL form.
         const val AGGREGATE_ACCURACY_SQL = """
-            with snapshots as (
-                select * from prediction_accuracy
-                where feed_code = ? and algorithm in ($ALGORITHMS) and actual_ts > ?
+            with ranked as (
+                select algorithm, horizon_sec, error_sec, abs_error_sec, confidence_sec,
+                       vehicle_id, trip_row_id, stop_path_index, predicted_at, produced_at, actual_ts,
+                       dense_rank() over (partition by $COHORT order by algorithm) as eligible_rank,
+                       case when error_sec is not null then
+                           dense_rank() over (partition by $COHORT, error_sec is null order by algorithm)
+                       end as available_rank
+                from prediction_accuracy
+                where feed_code = ? and algorithm in ($ALGORITHMS) and actual_ts >= ? and actual_ts < ?
                   and horizon_sec is not null and actual_lead_sec is not null and predicted_at is not null and produced_at is not null
                   and (cast(? as text) is null or route_id = cast(? as text))
                   and (cast(? as smallint) is null or direction_id = cast(? as smallint))
                   and (cast(? as smallint) is null or day_type = cast(? as smallint))
                   and (cast(? as smallint) is null or time_band = cast(? as smallint))
-            ), cohorts as (
-                select vehicle_id, trip_row_id, stop_path_index, horizon_sec, predicted_at, produced_at, actual_ts,
-                       count(distinct algorithm) as eligible_algorithms,
-                       count(distinct algorithm) filter (where error_sec is not null) as available_algorithms
-                from snapshots
-                group by vehicle_id, trip_row_id, stop_path_index, horizon_sec, predicted_at, produced_at, actual_ts
+            ), snapshots as (
+                select algorithm, horizon_sec, error_sec, abs_error_sec, confidence_sec,
+                       max(eligible_rank) over cohort as eligible_algorithms,
+                       coalesce(max(available_rank) over cohort, 0) as available_algorithms
+                from ranked
+                window cohort as (partition by $COHORT)
             )
-            select s.algorithm as "algorithmOrdinal", s.horizon_sec as "horizonSec",
-                   count(*) as "eligibleCount", count(s.error_sec) as "sampleCount",
-                   count(*) filter (where c.available_algorithms = ?) as "pairedSampleCount",
-                   avg(s.error_sec) filter (where c.available_algorithms = ?) as "meanErrorSec",
-                   avg(s.abs_error_sec) filter (where c.available_algorithms = ?) as "meanAbsErrorSec",
-                   percentile_cont(0.90) within group (order by s.abs_error_sec)
-                       filter (where c.available_algorithms = ?) as "p90AbsErrorSec",
-                   percentile_cont(0.95) within group (order by s.abs_error_sec)
-                       filter (where c.available_algorithms = ?) as "p95AbsErrorSec",
-                   avg(case when s.confidence_sec is null or s.error_sec is null then null
-                            when s.abs_error_sec <= s.confidence_sec then 1.0 else 0.0 end) as "confidenceCoverage",
-                   count(*) filter (where s.confidence_sec is not null and s.error_sec is not null) as "confidenceSampleCount"
-            from snapshots s join cohorts c using
-                (vehicle_id, trip_row_id, stop_path_index, horizon_sec, predicted_at, produced_at, actual_ts)
-            where c.eligible_algorithms = ?
-            group by grouping sets ((s.algorithm), (s.algorithm, s.horizon_sec))
-            order by s.algorithm, s.horizon_sec nulls first
+            select algorithm as "algorithmOrdinal", horizon_sec as "horizonSec",
+                   count(*) as "eligibleCount", count(error_sec) as "sampleCount",
+                   count(*) filter (where available_algorithms = ?) as "pairedSampleCount",
+                   avg(error_sec) filter (where available_algorithms = ?) as "meanErrorSec",
+                   avg(abs_error_sec) filter (where available_algorithms = ?) as "meanAbsErrorSec",
+                   percentile_cont(0.90) within group (order by abs_error_sec)
+                       filter (where available_algorithms = ?) as "p90AbsErrorSec",
+                   percentile_cont(0.95) within group (order by abs_error_sec)
+                       filter (where available_algorithms = ?) as "p95AbsErrorSec",
+                   avg(case when confidence_sec is null or error_sec is null then null
+                            when abs_error_sec <= confidence_sec then 1.0 else 0.0 end) as "confidenceCoverage",
+                   count(*) filter (where confidence_sec is not null and error_sec is not null) as "confidenceSampleCount"
+            from snapshots
+            where eligible_algorithms = ?
+            group by grouping sets ((algorithm), (algorithm, horizon_sec))
+            order by algorithm, horizon_sec nulls first
         """
     }
 }

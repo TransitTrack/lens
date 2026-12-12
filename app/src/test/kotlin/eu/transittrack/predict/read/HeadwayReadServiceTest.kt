@@ -351,6 +351,54 @@ class HeadwayReadServiceTest(
     }
 
     @Test
+    fun `a date range scores only actual arrivals on those agency-local days`() {
+        val zone = factory.open(feeds.findById(feedId)!!)!!.zone
+
+        fun local(
+            day: Int,
+            hour: Int,
+            minute: Int,
+        ): Instant =
+            LocalDate
+                .of(2026, 9, day)
+                .atTime(hour, minute)
+                .atZone(zone)
+                .toInstant()
+
+        fun row(
+            vehicle: String,
+            actual: Instant,
+            error: Int,
+        ) = PredictionAccuracy(
+            feedCode = "a", vehicleId = vehicle, tripRowId = 1L, stopPathIndex = 2,
+            algorithm = PredictionAlgorithm.SCHEDULE_ADHERENCE,
+            predictedTs = actual.minusSeconds(error.toLong()), actualTs = actual, errorSec = error, absErrorSec = kotlin.math.abs(error),
+            createdAt = clock.instant(), horizonSec = 300, predictedAt = actual.minusSeconds(240), producedAt = actual.minusSeconds(240),
+            actualLeadSec = 240,
+        )
+        val inserted = predictionAccuracies.saveAll(
+            listOf(
+                row("day-before", local(5, 23, 59), 500),
+                row("first", local(6, 0, 0), 20),
+                row("last", local(6, 23, 59), 40),
+                row("day-after", local(7, 0, 0), 900),
+            ),
+        )
+        try {
+            val summary =
+                read
+                    .predictionAccuracy(
+                        "a", PredictionAlgorithm.SCHEDULE_ADHERENCE, 7,
+                        dates = LocalDate.of(2026, 9, 6)..LocalDate.of(2026, 9, 6),
+                    ).single()
+            assertThat(summary.sampleCount).isEqualTo(2)
+            assertThat(summary.meanAbsErrorSec).isEqualTo(30.0)
+        } finally {
+            predictionAccuracies.deleteAllById(inserted.map { it.id!! })
+        }
+    }
+
+    @Test
     fun `an unavailable forecast has zero coverage but no fabricated error statistics`() {
         val at = clock.instant()
         val row = predictionAccuracies.save(
