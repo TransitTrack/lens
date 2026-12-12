@@ -5,6 +5,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 import org.jetbrains.exposed.v1.core.CustomFunction
+import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Sequence
@@ -30,6 +32,7 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 
 import eu.transittrack.db.RowTable
+import eu.transittrack.gtfs.model.TripTable
 import eu.transittrack.util.paging.PageRequest
 
 /** Ordinal 0 = PENDING must match the `vehicle_match.prediction_status` column default. */
@@ -299,6 +302,43 @@ class VehicleMatchRepository {
                     (VehicleMatchTable.ts greaterEq from) and (VehicleMatchTable.ts less until)
             }.orderBy(VehicleMatchTable.vehicleId to SortOrder.ASC, VehicleMatchTable.ts to SortOrder.ASC)
             .map(VehicleMatchTable::read)
+
+    fun findForVehiclesInWindow(
+        feedCode: String,
+        vehicleIds: Collection<String>,
+        from: Instant,
+        until: Instant,
+    ): List<VehicleMatch> =
+        VehicleMatchTable
+            .selectAll()
+            .where {
+                (VehicleMatchTable.feedCode eq feedCode) and (VehicleMatchTable.vehicleId inList vehicleIds) and
+                    (VehicleMatchTable.ts greaterEq from) and (VehicleMatchTable.ts less until)
+            }.orderBy(VehicleMatchTable.vehicleId to SortOrder.ASC, VehicleMatchTable.ts to SortOrder.ASC)
+            .map(VehicleMatchTable::read)
+
+    /** Resolve external identifiers against the trip row actually used by each historical match. */
+    fun findForTripOrRouteInWindow(
+        feedCode: String,
+        tripId: String?,
+        routeId: String?,
+        from: Instant,
+        until: Instant,
+    ): List<VehicleMatch> {
+        require(tripId != null || routeId != null)
+        val query = VehicleMatchTable
+            .join(TripTable, JoinType.INNER, VehicleMatchTable.tripRowId, TripTable.id)
+            .selectAll()
+            .where {
+                (VehicleMatchTable.feedCode eq feedCode) and (VehicleMatchTable.ts greaterEq from) and
+                    (VehicleMatchTable.ts less until) and
+                    (if (tripId != null) TripTable.tripId eq tripId else Op.TRUE) and
+                    (if (routeId != null) TripTable.routeId eq routeId else Op.TRUE)
+            }
+        return query
+            .orderBy(VehicleMatchTable.vehicleId to SortOrder.ASC, VehicleMatchTable.ts to SortOrder.ASC)
+            .map(VehicleMatchTable::read)
+    }
 
     /** Age-based retention: deletes matches created before [cutoff]. */
     fun deleteCreatedBefore(cutoff: Instant): Int = VehicleMatchTable.deleteWhere { createdAt less cutoff }

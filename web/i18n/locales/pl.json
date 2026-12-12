@@ -772,6 +772,28 @@
       "gtfsTime": "gtfs {time}"
     }
   },
+  "passageTiming": {
+    "confirmed": "Punkt GPS",
+    "estimated": "Przedział szacunkowy",
+    "noSchedule": "Brak rozkładu",
+    "before": "Pozycja przed przystankiem",
+    "after": "Pozycja za przystankiem",
+    "explanation": "Punkt GPS znajduje się blisko przystanku lub za nim i może różnić się od faktycznego przyjazdu; przedziały szacunkowe nie są uwzględniane w statystykach."
+  },
+  "passageSource": {
+    "title": "Źródło AVL",
+    "show": "Pokaż źródło",
+    "timestamp": "Czas pozycji (UTC)",
+    "reportId": "ID rekordu AVL",
+    "matchId": "ID dopasowania",
+    "revision": "Wersja GTFS",
+    "segment": "Indeks dopasowanego odcinka",
+    "distance": "Odległość na trasie",
+    "deviation": "Odległość od trasy",
+    "position": "Pozycja GPS",
+    "snapped": "Pozycja na trasie",
+    "history": "Zobacz wszystkie pozycje pojazdu tego dnia"
+  },
   "reports": {
     "adherence": {
       "unscheduled": "Poza rozkładem",

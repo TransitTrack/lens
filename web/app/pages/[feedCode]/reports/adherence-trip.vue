@@ -10,6 +10,8 @@ import { useFeeds } from '~/composables/useFeeds'
 import { useReportCoverage } from '~/composables/api/useReportCoverage'
 import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
 import DateRangeInput from '~/components/reports/DateRangeInput.vue'
+import PassageSourceDetails from '~/components/reports/PassageSourceDetails.vue'
+import PassageTiming from '~/components/reports/PassageTiming.vue'
 import AdherenceProfile from '~/components/charts/AdherenceProfile.vue'
 import { adherenceBadge, formatAdherence, signedAdherence } from '~/utils/adherence'
 import { DEFAULT_THRESHOLDS, classifyAdherence, vehicleName } from '~/utils/routeAdherenceReport'
@@ -460,45 +462,50 @@ const onTimeTone = computed(() =>
               />
             </div>
 
-            <table class="report-table w-full text-sm">
-              <thead>
-                <tr class="border-b border-default text-left text-muted">
-                  <th class="w-8 py-1.5">#</th>
-                  <th class="py-1.5">{{ $t('explore.col.stop') }}</th>
-                  <th v-if="day.vehicles.length > 1" class="py-1.5">{{ $t('vehicles.field.vehicle') }}</th>
-                  <th class="py-1.5 text-right">{{ $t('reports.col.schedule') }}</th>
-                  <th class="py-1.5 text-right">{{ $t('reports.col.arrival') }}</th>
-                  <th class="py-1.5 text-right">{{ $t('vehicles.avl.column.deviation') }}</th>
-                  <th v-if="hasOccupancy" class="py-1.5">{{ $t('reports.col.occupancyStatus') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(r, i) in day.rows"
-                  :key="`${r.serviceDate}-${r.stopPathIndex}-${r.vehicleId}`"
-                  class="border-b border-default"
-                  :class="r.adherenceSec == null ? 'text-dimmed' : ''"
-                >
-                  <td class="py-1.5 tabular-nums text-muted">{{ i + 1 }}</td>
-                  <td class="py-1.5">
-                    {{ r.stopName ?? r.stopId }}<span class="ml-2 text-xs text-dimmed">{{ $t('reports.route.idPrefix') }} {{ r.stopId }}</span>
-                  </td>
-                  <td v-if="day.vehicles.length > 1" class="py-1.5">{{ vehicleName(r) }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.scheduledSec) }}</td>
-                  <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.observedSec) }}</td>
-                  <td class="py-1.5 text-right">
-                    <span v-if="r.adherenceSec == null" class="text-xs">{{ $t('reports.adherence.notObserved') }}</span>
-                    <span
-                      v-else
-                      class="rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-current/10"
-                      :class="adherenceTextClass(r.adherenceSec)"
-                    >{{ signedAdherence(r.adherenceSec) }}</span>
-                  </td>
-                  <td v-if="hasOccupancy" class="py-1.5">{{ r.occupancyStatus ? occupancyLabel(r.occupancyStatus, $t) : '—' }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="min-w-0 overflow-x-auto">
+              <table class="report-table w-full min-w-[42rem] text-sm">
+                <thead>
+                  <tr class="border-b border-default text-left text-muted">
+                    <th class="w-8 py-1.5">#</th>
+                    <th class="py-1.5">{{ $t('explore.col.stop') }}</th>
+                    <th v-if="day.vehicles.length > 1" class="py-1.5">{{ $t('vehicles.field.vehicle') }}</th>
+                    <th class="py-1.5 text-right">{{ $t('reports.col.schedule') }}</th>
+                    <th class="py-1.5 text-right">{{ $t('reports.col.arrival') }}</th>
+                    <th class="py-1.5 text-right">{{ $t('vehicles.avl.column.deviation') }}</th>
+                    <th class="py-1.5 pl-4 whitespace-nowrap">{{ $t('passageSource.title') }}</th>
+                    <th v-if="hasOccupancy" class="py-1.5 pl-4">{{ $t('reports.col.occupancyStatus') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr
+                    v-for="(r, i) in day.rows"
+                    :key="`${r.serviceDate}-${r.stopPathIndex}-${r.vehicleId}`"
+                    class="border-b border-default"
+                    :class="r.adherenceSec == null && !r.estimatedArrival ? 'text-dimmed' : ''"
+                  >
+                    <td class="py-1.5 tabular-nums text-muted">{{ i + 1 }}</td>
+                    <td class="py-1.5">
+                      {{ r.stopName ?? r.stopId }}<span class="ml-2 text-xs text-dimmed">{{ $t('reports.route.idPrefix') }} {{ r.stopId }}</span>
+                    </td>
+                    <td v-if="day.vehicles.length > 1" class="py-1.5">{{ vehicleName(r) }}</td>
+                    <td class="py-1.5 text-right tabular-nums">{{ formatHm(r.scheduledSec) }}</td>
+                    <td class="py-1.5 text-right tabular-nums"><PassageTiming :passage="r" kind="arrival" /></td>
+                    <td class="py-1.5 text-right">
+                      <PassageTiming v-if="r.adherenceSec == null" :passage="r" kind="adherence" />
+                      <span
+                        v-else
+                        class="rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums bg-current/10"
+                        :class="adherenceTextClass(r.adherenceSec)"
+                      >{{ signedAdherence(r.adherenceSec) }}</span>
+                    </td>
+                    <td class="py-1.5 pl-4"><PassageSourceDetails :passage="r" /></td>
+                    <td v-if="hasOccupancy" class="py-1.5 pl-4">{{ r.occupancyStatus ? occupancyLabel(r.occupancyStatus, $t) : '—' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </section>
+          <p class="text-xs text-dimmed">{{ $t('passageTiming.explanation') }}</p>
         </div>
       </section>
     </div>

@@ -164,11 +164,11 @@ class AdherenceReadServiceTest(
         // way (SpatialMatcher.stopPathIndexAt clamps to the last stop-path index, 1, and can never
         // report 2) - instead it's a match AT index 1 whose distanceAlongTripM is at the pattern's
         // total shape length (see StopPassageDerivationService's terminal-stop special case).
-        insertMatch("bus-e1", "E1", "RA", ts(8, 0), 1, 30)
-        insertMatch("bus-e1", "E1", "RA", ts(8, 30), 1, -30, distanceAlongTripM = e1TotalLengthM)
+        insertMatch("bus-e1", "E1", "RA", ts(8, 0).plusSeconds(30), 1, 30)
+        insertMatch("bus-e1", "E1", "RA", ts(8, 30).minusSeconds(30), 1, -30, distanceAlongTripM = e1TotalLengthM)
 
         // E2 (route RA): reaches only its first scheduled stop.
-        insertMatch("bus-e2", "E2", "RA", ts(9, 0), 1, 120)
+        insertMatch("bus-e2", "E2", "RA", ts(9, 0).plusSeconds(120), 1, 120)
 
         // E3 (route RB), EF (route RA): deliberately left with zero VehicleMatch rows.
     }

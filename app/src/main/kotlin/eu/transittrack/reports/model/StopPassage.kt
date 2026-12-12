@@ -9,14 +9,11 @@ import eu.transittrack.avl.ingest.AvlOccupancyStatus
  * [eu.transittrack.reports.read.StopPassageDerivationService]. Not a table row - purely an
  * in-memory shape returned from derivation, never persisted.
  *
- * [observedSec]/[adherenceSec] are `null` when the trip never reached this stop (by
- * [stopPathIndex]) in the queried AVL match window.
+ * [observedSec]/[adherenceSec] are null when no GPS fix confirms this stop. A bounded crossing
+ * may still be available in [estimatedArrival]; otherwise the stop is unobserved.
  *
- * [observedSec] and [adherenceSec] are NOT guaranteed to be algebraically consistent with
- * [scheduledSec]: [observedSec] is the raw matched ping's timestamp converted to service-seconds,
- * while [adherenceSec] is [eu.transittrack.avl.model.VehicleMatch.scheduleAdherenceSec] -
- * interpolated at the vehicle's actual along-trip position at ping time, which may sit slightly
- * before or after this exact stop. Do not assume `observedSec - scheduledSec == adherenceSec`.
+ * [adherenceSec] is [observedSec] minus [scheduledSec], or null if either is unavailable. The
+ * observed time is the timestamp of a confirming AVL position near or after the stop, not an exact arrival.
  *
  * [vehicleId] is the vehicle whose matches produced this passage's trip execution group (every
  * passage of that group shares it, including rows where [observedSec] is `null`), [direction] is the trip's own
@@ -55,6 +52,34 @@ data class StopPassage(
     val vehicleLabel: String?,
     val direction: Int?,
     val occupancyStatus: AvlOccupancyStatus?,
+    val source: PassageSource? = null,
+    val estimatedArrival: EstimatedArrival? = null,
+)
+
+/** Time bounds for a stop crossing inferred between two AVL positions. */
+data class EstimatedArrival(
+    val startSec: Int,
+    val endSec: Int,
+    val before: PassageSource,
+    val after: PassageSource,
+    val adherenceStartSec: Int?,
+    val adherenceEndSec: Int?,
+)
+
+/** The actual AVL fix selected for a passage and its persisted spatial match. */
+data class PassageSource(
+    val reportId: String,
+    val matchId: String,
+    val timestamp: String,
+    val localDate: String,
+    val latitude: Double,
+    val longitude: Double,
+    val snappedLatitude: Double,
+    val snappedLongitude: Double,
+    val stopPathIndex: Int,
+    val distanceAlongTripM: Double,
+    val deviationM: Double,
+    val revisionId: String,
 )
 
 /**

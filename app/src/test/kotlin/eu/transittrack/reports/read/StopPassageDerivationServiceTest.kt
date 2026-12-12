@@ -12,6 +12,7 @@ import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotNull
 import assertk.assertions.isNull
+import assertk.assertions.isTrue
 import assertk.assertions.startsWith
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -99,6 +100,8 @@ import eu.transittrack.support.PostgresPerClassTest
  * - [frequencyRunsDate]: two vehicles each run frequency-based T5 once; both runs are real.
  * - [inferredBlockDate]: bus-noblock runs T3, which has no GTFS `block_id`; derivation puts it in an
  *   inferred block, which its passages and the block summary must carry.
+ * - [frequencyRestartDate]: bus-loop runs frequency-based T5 to its terminus at 08:10, then starts
+ *   it again at 08:14: the second run's start must not wipe out the first run's arrival.
  */
 @SpringBootTest(
     classes = [eu.transittrack.Application::class],
@@ -153,6 +156,14 @@ class StopPassageDerivationServiceTest(
     private val vehicleLabelDate: LocalDate = LocalDate.of(2026, 9, 25)
     private val nullAdherenceDate: LocalDate = LocalDate.of(2026, 9, 26)
     private val inferredBlockDate: LocalDate = LocalDate.of(2026, 9, 27)
+    private val jumpDate: LocalDate = LocalDate.of(2026, 9, 28)
+    private val gapJumpDate: LocalDate = LocalDate.of(2026, 9, 29)
+    private val skippedSegmentDate: LocalDate = LocalDate.of(2026, 9, 30)
+    private val intervalDate: LocalDate = LocalDate.of(2026, 10, 2)
+    private val nearbyTerminalDate: LocalDate = LocalDate.of(2026, 10, 3)
+    private val nearbyStopDate: LocalDate = LocalDate.of(2026, 10, 4)
+    private val otherTripGapDate: LocalDate = LocalDate.of(2026, 10, 1)
+    private val frequencyRestartDate: LocalDate = LocalDate.of(2026, 10, 5)
 
     @BeforeAll
     fun setup() {
@@ -179,7 +190,8 @@ class StopPassageDerivationServiceTest(
         // last stop-path index (3) with a `distanceAlongTripM` near the end, the only way
         // StopPassageDerivationService's terminal-stop special case can confirm the vehicle reached
         // the final scheduled stop (SpatialMatcher.stopPathIndexAt never returns index 4 == n).
-        val t1TotalLengthM = stopPaths.findByTripPatternOrdered(ctx.revisionId, t1.tripPatternId!!).sumOf { it.lengthM }
+        val t1Paths = stopPaths.findByTripPatternOrdered(ctx.revisionId, t1.tripPatternId!!)
+        val t1TotalLengthM = t1Paths.sumOf { it.lengthM }
 
         fun ts(
             date: LocalDate,
@@ -195,12 +207,14 @@ class StopPassageDerivationServiceTest(
             descRouteId: String = "RA",
             occupancyStatus: Int? = null,
             vehicleLabel: String? = null,
+            lat: Double = 51.1,
+            lon: Double = 17.0,
         ): Long =
             reports
                 .save(
                     AvlReportRow(
                         feedCode = feed.code, vehicleId = vehicleId, vehicleLabel = vehicleLabel, ts = at,
-                        lat = 51.1, lon = 17.0, bearing = null, speedMps = null, odometerM = null,
+                        lat = lat, lon = lon, bearing = null, speedMps = null, odometerM = null,
                         descTripId = descTripId, descRouteId = descRouteId, descDirectionId = 0,
                         descStartDate = descStartDate, descStartTimeSec = null,
                         descScheduleRelationship = null, currentStopSequence = null, currentStopId = null,
@@ -224,8 +238,10 @@ class StopPassageDerivationServiceTest(
             distanceAlongTripM: Double = 0.0,
             occupancyStatus: Int? = null,
             vehicleLabel: String? = null,
+            lat: Double = 51.1,
+            lon: Double = 17.0,
         ) {
-            val reportId = avlReport(vehicleId, at, descStartDate, descTripId, descRouteId, occupancyStatus, vehicleLabel)
+            val reportId = avlReport(vehicleId, at, descStartDate, descTripId, descRouteId, occupancyStatus, vehicleLabel, lat, lon)
             vehicleMatches.save(
                 VehicleMatch(
                     avlReportId = reportId, feedCode = feed.code, vehicleId = vehicleId, ts = at,
@@ -291,6 +307,23 @@ class StopPassageDerivationServiceTest(
         // (stopPathIndex 2, adherenceSec 42) actually represents arrival at stop 1.
         insertMatch("bus-5", offByOneDate, ts(offByOneDate, 8, 5), 1, 999)
         insertMatch("bus-5", offByOneDate, ts(offByOneDate, 8, 12), 2, 42)
+        insertMatch("bus-jump", jumpDate, ts(jumpDate, 8, 5), 1, 0, distanceAlongTripM = 100.0)
+        insertMatch("bus-jump", jumpDate, ts(jumpDate, 8, 6), 3, 0, distanceAlongTripM = 8_000.0)
+        insertMatch("bus-jump", jumpDate, ts(jumpDate, 8, 7), 2, 0, distanceAlongTripM = 200.0)
+        insertMatch("bus-gap", gapJumpDate, ts(gapJumpDate, 8, 5), 1, 0, distanceAlongTripM = 100.0)
+        insertMatch("bus-gap", gapJumpDate, ts(gapJumpDate, 8, 15), 3, 0, distanceAlongTripM = 8_000.0)
+        insertMatch("bus-gap", gapJumpDate, ts(gapJumpDate, 8, 16), 2, 0, distanceAlongTripM = 200.0)
+        insertMatch("bus-gap", gapJumpDate, ts(gapJumpDate, 8, 17), 2, 0, distanceAlongTripM = 300.0)
+        val secondStopAlong = t1Paths.take(2).sumOf { it.lengthM }
+        insertMatch("bus-skip", skippedSegmentDate, ts(skippedSegmentDate, 8, 5), 1, 0, distanceAlongTripM = secondStopAlong - 100)
+        insertMatch("bus-skip", skippedSegmentDate, ts(skippedSegmentDate, 8, 15), 3, 0, distanceAlongTripM = secondStopAlong + 100)
+        insertMatch("bus-interval", intervalDate, ts(intervalDate, 8, 5), 1, 0, distanceAlongTripM = secondStopAlong - 100)
+        insertMatch("bus-interval", intervalDate, ts(intervalDate, 8, 8), 3, 0, distanceAlongTripM = secondStopAlong + 100)
+        insertMatch(
+            "bus-near-terminal", nearbyTerminalDate, ts(nearbyTerminalDate, 8, 30), 3, 0,
+            distanceAlongTripM = t1TotalLengthM - 36, lat = 51.13, lon = 17.03,
+        )
+        insertMatch("bus-near-stop", nearbyStopDate, ts(nearbyStopDate, 8, 10), 1, 0, lat = 51.11, lon = 17.01)
 
         // revisionDriftDate: a synthetic trip ("T-OLD") belonging to a non-active GTFS revision
         // (`oldRevisionId`, distinct from the feed's currently-active `ctx.revisionId`), with its
@@ -330,6 +363,14 @@ class StopPassageDerivationServiceTest(
                     tripPatternId = oldPatternId,
                 ),
             )
+        // The same public ID in the active revision has a different database row ID.
+        trips.save(
+            Trip(
+                revisionId = ctx.revisionId, routeId = "RX", serviceId = "WK", tripId = "T-OLD",
+                tripHeadsign = null, tripShortName = null, directionId = 0, blockId = null,
+                shapeId = null, wheelchairAccessible = null, bikesAllowed = null, tripPatternId = null,
+            ),
+        )
         scheduleTimes.save(
             ScheduleTime(
                 revisionId = oldRevisionId, tripId = oldTrip.id!!, stopPathIndex = 0,
@@ -457,6 +498,14 @@ class StopPassageDerivationServiceTest(
         // kept (frequency-based runs keep every vehicle).
         val t5 = trips.findByTripId(ctx.revisionId, "T5")!!
         check(t5.frequencyBased == true) { "fixture: T5 must be frequency-based" }
+        insertMatch("bus-gap-trip", otherTripGapDate, ts(otherTripGapDate, 8, 5), 1, 0, distanceAlongTripM = secondStopAlong - 100)
+        insertMatch(
+            "bus-gap-trip", otherTripGapDate, ts(otherTripGapDate, 8, 6), 1, 0,
+            tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
+        )
+        insertMatch("bus-gap-trip", otherTripGapDate, ts(otherTripGapDate, 8, 7), 2, 0, distanceAlongTripM = secondStopAlong + 100)
+        insertMatch("bus-gap-trip", otherTripGapDate, ts(otherTripGapDate, 8, 8), 2, 0, distanceAlongTripM = secondStopAlong + 200)
+        insertMatch("bus-gap-trip", otherTripGapDate, ts(otherTripGapDate, 8, 9), 3, 0, distanceAlongTripM = secondStopAlong + 300)
         insertMatch(
             "bus-freq-a", frequencyDate, ts(frequencyDate, 8, 0), 1, -6862,
             tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
@@ -484,6 +533,16 @@ class StopPassageDerivationServiceTest(
             "bus-f1", frequencyRunsDate, ts(frequencyRunsDate, 8, 15), 1, 30,
             tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5",
         )
+
+        // frequencyRestartDate: bus-loop runs T5 (S1 -> S2) to its end at 08:10, then again from 08:14.
+        val t5LengthM = stopPaths.findByTripPatternOrdered(ctx.revisionId, t5.tripPatternId!!).sumOf { it.lengthM }
+        check(t5LengthM > 1_000.0) { "fixture: T5's pattern must be long enough to tell its runs apart" }
+        listOf(8 to 0 to 100.0, 8 to 10 to t5LengthM, 8 to 14 to 100.0, 8 to 16 to 400.0).forEach { (time, along) ->
+            insertMatch(
+                "bus-loop", frequencyRestartDate, ts(frequencyRestartDate, time.first, time.second), 1, null,
+                tripRowId = t5.id!!, tripPatternId = t5.tripPatternId, descTripId = "T5", distanceAlongTripM = along,
+            )
+        }
 
         // vehicleLabelDate: bus-label's 3 reports carry the labels "old", "PY4652R(pks194)" and none,
         // oldest first. bus-label-stray (1 match, dropped) carries the newest label of the run.
@@ -529,9 +588,8 @@ class StopPassageDerivationServiceTest(
         assertThat(passages.map { it.serviceDate }).isEqualTo(List(4) { completeDate })
         // schedule-sample's T1 visits S1..S4 ("Stop 1".."Stop 4") at stopPathIndex 0..3.
         assertThat(passages.map { it.stopName }).isEqualTo(listOf("Stop 1", "Stop 2", "Stop 3", "Stop 4"))
-        // bus-1's seeded scheduleAdherenceSec per stopPathIndex 0..3 was 60, 30, -10, 0 - the
-        // derived passage must reuse exactly that persisted value, not just be non-null.
-        assertThat(passages.map { it.adherenceSec }).isEqualTo(listOf(60, 30, -10, 0))
+        // Deviations are calculated against each stop's schedule, not the matched ping's interpolation.
+        assertThat(passages.map { it.adherenceSec }).isEqualTo(listOf(-60, -60, -60, -60))
         // vehicleId/direction come from the trip execution's group key and T1 itself, so every
         // passage in the run shares the same value regardless of whether it was reached.
         assertThat(passages.map { it.vehicleId }).isEqualTo(List(4) { "bus-1" })
@@ -570,7 +628,7 @@ class StopPassageDerivationServiceTest(
         // Of bus-2's 4 repeated pings reporting stopPathIndex 2 (08:08/08:09/08:10/08:11,
         // adherenceSec 5/6/7/8), the first-by-ts one (08:08, adherenceSec 5) must be the one picked
         // as the arrival at scheduled stop 1.
-        assertThat(atIndexOne.single().adherenceSec).isEqualTo(5)
+        assertThat(atIndexOne.single().adherenceSec).isEqualTo(-120)
     }
 
     @Test
@@ -619,20 +677,91 @@ class StopPassageDerivationServiceTest(
         // stopPathIndex 0 is correctly attributed bus-5's first ping (stopPathIndex 1, adherence
         // 999) - the ping that confirms arrival at stop 0.
         val stop0 = passages.single { it.stopPathIndex == 0 }
-        assertThat(stop0.adherenceSec).isEqualTo(999)
+        assertThat(stop0.adherenceSec).isEqualTo(300)
 
         // stopPathIndex 1 must be attributed the SECOND ping (stopPathIndex 2, adherence 42) - the
         // one that actually confirms arrival at stop 1 - and NOT the first ping (stopPathIndex 1,
         // adherence 999), which only shows the vehicle approaching stop 1, not yet there. Under the
         // old, buggy `>=` selection this would incorrectly have come back as 999.
         val stop1 = passages.single { it.stopPathIndex == 1 }
-        assertThat(stop1.adherenceSec).isEqualTo(42)
+        assertThat(stop1.adherenceSec).isEqualTo(120)
+        assertThat(stop0.source?.stopPathIndex).isEqualTo(1)
+        assertThat(stop1.source?.stopPathIndex).isEqualTo(2)
+        assertThat(stop1.source?.reportId?.toLongOrNull()).isNotNull()
+        assertThat(stop1.source?.matchId?.toLongOrNull()).isNotNull()
+        assertThat(stop1.source?.localDate).isEqualTo(offByOneDate.toString())
 
         // Stops 2 and 3 were never reached.
         val stop2 = passages.single { it.stopPathIndex == 2 }
         val stop3 = passages.single { it.stopPathIndex == 3 }
         assertThat(stop2.observedSec).isNull()
         assertThat(stop3.observedSec).isNull()
+        assertThat(stop2.source).isNull()
+        assertThat(stop3.source).isNull()
+    }
+
+    @Test
+    fun `passage deviation is the observed time minus the stop schedule`() {
+        val passages = derivation.derive("g", offByOneDate, offByOneDate, tripId = "T1")
+        val stop = passages.single { it.stopPathIndex == 1 }
+        assertThat(stop.adherenceSec).isEqualTo(stop.observedSec!! - stop.scheduledSec!!)
+    }
+
+    @Test
+    fun `a historic forward projection jump does not create false stop passages`() {
+        val passages = derivation.derive("g", jumpDate, jumpDate, tripId = "T1")
+        assertThat(passages.single { it.stopPathIndex == 1 }.source?.stopPathIndex).isEqualTo(2)
+        assertThat(passages.single { it.stopPathIndex == 2 }.observedSec).isNull()
+    }
+
+    @Test
+    fun `later observations disprove an apparently reachable jump after a long gap`() {
+        val passages = derivation.derive("g", gapJumpDate, gapJumpDate, tripId = "T1")
+        assertThat(passages.single { it.stopPathIndex == 1 }.source?.stopPathIndex).isEqualTo(2)
+        assertThat(passages.single { it.stopPathIndex == 2 }.observedSec).isNull()
+    }
+
+    @Test
+    fun `a skipped segment does not invent a passage at an intermediate stop`() {
+        val passages = derivation.derive("g", skippedSegmentDate, skippedSegmentDate, tripId = "T1")
+        assertThat(passages.single { it.stopPathIndex == 1 }.observedSec).isNull()
+        assertThat(passages.single { it.stopPathIndex == 1 }.estimatedArrival).isNull()
+        assertThat(passages.single { it.stopPathIndex == 2 }.observedSec).isNotNull()
+    }
+
+    @Test
+    fun `a short gap spanning a stop returns an interval without a point observation`() {
+        val passage = derivation.derive("g", intervalDate, intervalDate, tripId = "T1").single { it.stopPathIndex == 1 }
+        assertThat(passage.observedSec).isNull()
+        assertThat(passage.adherenceSec).isNull()
+        assertThat(passage.estimatedArrival?.startSec).isEqualTo(8 * 3600 + 5 * 60)
+        assertThat(passage.estimatedArrival?.endSec).isEqualTo(8 * 3600 + 8 * 60)
+        assertThat(passage.estimatedArrival?.adherenceStartSec).isEqualTo(-300)
+        assertThat(passage.estimatedArrival?.adherenceEndSec).isEqualTo(-120)
+        assertThat(
+            passage.estimatedArrival
+                ?.before
+                ?.reportId
+                ?.toLongOrNull(),
+        ).isNotNull()
+        assertThat(
+            passage.estimatedArrival
+                ?.after
+                ?.reportId
+                ?.toLongOrNull(),
+        ).isNotNull()
+        val summary = adherence
+            .allTripsAdherence("g", null, intervalDate.toString(), intervalDate.toString())
+            .single { it.tripId == "T1" }
+        assertThat(summary.sampleCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `first match after a different trip does not imply a stop passage`() {
+        val passages = derivation.derive("g", otherTripGapDate, otherTripGapDate, tripId = "T1")
+        assertThat(passages.single { it.stopPathIndex == 1 }.observedSec).isNull()
+        assertThat(passages.single { it.stopPathIndex == 1 }.estimatedArrival).isNull()
+        assertThat(passages.single { it.stopPathIndex == 2 }.observedSec).isNotNull()
     }
 
     @Test
@@ -644,11 +773,22 @@ class StopPassageDerivationServiceTest(
 
         val stop0 = oldTripPassages.single { it.stopPathIndex == 0 }
         assertThat(stop0.stopId).isEqualTo("OLD-S0")
-        assertThat(stop0.adherenceSec).isEqualTo(50)
+        assertThat(stop0.adherenceSec).isEqualTo(-60)
 
         val stop1 = oldTripPassages.single { it.stopPathIndex == 1 }
         assertThat(stop1.stopId).isEqualTo("OLD-S1")
-        assertThat(stop1.adherenceSec).isEqualTo(20)
+        assertThat(stop1.adherenceSec).isEqualTo(-60)
+    }
+
+    @Test
+    fun `trip and route filters include matches from historical revisions`() {
+        val byTrip = derivation.derive("g", revisionDriftDate, revisionDriftDate, tripId = "T-OLD")
+        val byRoute = derivation.derive("g", revisionDriftDate, revisionDriftDate, routeId = "RX")
+
+        for (passages in listOf(byTrip, byRoute)) {
+            assertThat(passages.map { it.stopId }).isEqualTo(listOf("OLD-S0", "OLD-S1"))
+            assertThat(passages.map { it.adherenceSec }).isEqualTo(listOf(-60, -60))
+        }
     }
 
     @Test
@@ -657,7 +797,25 @@ class StopPassageDerivationServiceTest(
 
         val lastStop = passages.single { it.stopPathIndex == 3 }
         assertThat(lastStop.observedSec).isNotNull()
-        assertThat(lastStop.adherenceSec).isEqualTo(5)
+        assertThat(lastStop.adherenceSec).isEqualTo(-60)
+    }
+
+    @Test
+    fun `terminal is observed when the GPS fix is near the stop and near the end of the shape`() {
+        val passage = derivation
+            .derive("g", nearbyTerminalDate, nearbyTerminalDate, tripId = "T1")
+            .single { it.stopPathIndex == 3 }
+        assertThat(passage.observedSec).isEqualTo(8 * 3600 + 30 * 60)
+        assertThat(passage.adherenceSec).isEqualTo(0)
+    }
+
+    @Test
+    fun `a position close to the stop confirms it when no later segment is available`() {
+        val passage = derivation
+            .derive("g", nearbyStopDate, nearbyStopDate, tripId = "T1")
+            .single { it.stopPathIndex == 1 }
+        assertThat(passage.observedSec).isEqualTo(8 * 3600 + 10 * 60)
+        assertThat(passage.source?.stopPathIndex).isEqualTo(1)
     }
 
     @Test
@@ -675,7 +833,7 @@ class StopPassageDerivationServiceTest(
 
         assertThat(passages).hasSize(4)
         assertThat(passages.map { it.vehicleId }).isEqualTo(List(4) { "bus-real" })
-        assertThat(passages.sortedBy { it.stopPathIndex }.map { it.adherenceSec }).isEqualTo(listOf(30, 20, 10, 0))
+        assertThat(passages.sortedBy { it.stopPathIndex }.map { it.adherenceSec }).isEqualTo(listOf(-60, -60, -60, -60))
     }
 
     @Test
@@ -692,8 +850,8 @@ class StopPassageDerivationServiceTest(
         val stop0 = passages.single { it.stopPathIndex == 0 }
         assertThat(stop0.observedSec).isNull()
         assertThat(stop0.adherenceSec).isNull()
-        assertThat(passages.single { it.stopPathIndex == 1 }.adherenceSec).isEqualTo(20)
-        assertThat(passages.single { it.stopPathIndex == 2 }.adherenceSec).isEqualTo(10)
+        assertThat(passages.single { it.stopPathIndex == 1 }.adherenceSec).isEqualTo(120)
+        assertThat(passages.single { it.stopPathIndex == 2 }.adherenceSec).isEqualTo(120)
     }
 
     @Test
@@ -722,7 +880,7 @@ class StopPassageDerivationServiceTest(
 
         assertThat(passages).hasSize(4)
         assertThat(passages.map { it.vehicleId }.distinct()).isEqualTo(listOf("bus-steady"))
-        assertThat(passages.sortedBy { it.stopPathIndex }.map { it.adherenceSec }).isEqualTo(listOf(10, 20, null, null))
+        assertThat(passages.sortedBy { it.stopPathIndex }.map { it.adherenceSec }).isEqualTo(listOf(-60, 0, null, null))
     }
 
     @Test
@@ -731,7 +889,7 @@ class StopPassageDerivationServiceTest(
 
         val busA = passages.filter { it.vehicleId == "bus-freq-a" }
         assertThat(busA.map { it.stopPathIndex }).isEqualTo(listOf(0, 1))
-        assertThat(busA.single { it.stopPathIndex == 0 }.adherenceSec).isEqualTo(-6862)
+        assertThat(busA.single { it.stopPathIndex == 0 }.observedSec).isNotNull()
     }
 
     @Test
@@ -739,8 +897,29 @@ class StopPassageDerivationServiceTest(
         val passages = derivation.derive("g", frequencyRunsDate, frequencyRunsDate, tripId = "T5")
 
         assertThat(passages.map { it.vehicleId }.toSet()).isEqualTo(setOf("bus-f1", "bus-f2"))
-        assertThat(passages.single { it.vehicleId == "bus-f1" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(30)
-        assertThat(passages.single { it.vehicleId == "bus-f2" && it.stopPathIndex == 0 }.adherenceSec).isEqualTo(0)
+        assertThat(passages.single { it.vehicleId == "bus-f1" && it.stopPathIndex == 0 }.observedSec).isNotNull()
+        assertThat(passages.single { it.vehicleId == "bus-f2" && it.stopPathIndex == 0 }.observedSec).isNotNull()
+    }
+
+    @Test
+    fun `frequency-based trip passages carry no adherence against the template schedule`() {
+        val passages = derivation.derive("g", frequencyDate, frequencyDate, tripId = "T5")
+
+        val observed = passages.filter { it.observedSec != null }
+        assertThat(observed.isNotEmpty()).isTrue()
+        assertThat(observed.map { it.adherenceSec }.toSet()).isEqualTo(setOf<Int?>(null))
+        val summary = adherence
+            .allTripsAdherence("g", null, frequencyDate.toString(), frequencyDate.toString())
+            .singleOrNull { it.tripId == "T5" }
+        assertThat(summary?.sampleCount ?: 0).isEqualTo(0)
+    }
+
+    @Test
+    fun `a frequency-based trip run again by the same vehicle keeps the first run's arrival`() {
+        val passages = derivation.derive("g", frequencyRestartDate, frequencyRestartDate, tripId = "T5")
+
+        val terminal = passages.single { it.stopPathIndex == 1 }
+        assertThat(terminal.observedSec).isEqualTo(8 * 3600 + 10 * 60)
     }
 
     @Test

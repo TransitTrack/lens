@@ -772,6 +772,28 @@
       "gtfsTime": "gtfs {time}"
     }
   },
+  "passageTiming": {
+    "confirmed": "GPS fix",
+    "estimated": "Estimated interval",
+    "noSchedule": "No schedule",
+    "before": "Position before stop",
+    "after": "Position after stop",
+    "explanation": "A GPS fix is near or after the stop and may differ from the actual arrival; estimated intervals are excluded from statistics."
+  },
+  "passageSource": {
+    "title": "AVL source",
+    "show": "View source",
+    "timestamp": "Position timestamp (UTC)",
+    "reportId": "AVL record ID",
+    "matchId": "Match ID",
+    "revision": "GTFS revision",
+    "segment": "Matched segment index",
+    "distance": "Distance along trip",
+    "deviation": "Distance to shape",
+    "position": "GPS position",
+    "snapped": "Snapped position",
+    "history": "View all vehicle positions for this day"
+  },
   "reports": {
     "adherence": {
       "unscheduled": "Unscheduled",

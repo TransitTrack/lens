@@ -4567,7 +4567,7 @@ components:
           anyOf:
           - $ref: '#/components/schemas/AvlReportMatch'
           - type: 'null'
-          description: The resolved trip match, present only when matchStatus is MATCHED.
+          description: The resolved trip match, present only when matchStatus is MATCHED and the matched trip still exists. Historical matches can outlive their GTFS trip; in that case the status remains MATCHED but this field is null.
       description: One raw AVL (vehicle-position) report as received from the feed, plus the outcome of matching it to a trip.
       required:
       - vehicleId
@@ -7046,6 +7046,42 @@ components:
       - stopId
       - routeId
       - gapsSec
+    PassageSource:
+      type: object
+      description: AVL position selected for this passage and its persisted vehicle match.
+      properties:
+        reportId: { type: string }
+        matchId: { type: string }
+        timestamp: { type: string, description: ISO-8601 instant of the AVL position. }
+        localDate: { type: string, description: Calendar date of the position in the feed's time zone. }
+        latitude: { type: number, format: double }
+        longitude: { type: number, format: double }
+        snappedLatitude: { type: number, format: double }
+        snappedLongitude: { type: number, format: double }
+        stopPathIndex: { type: integer, format: int32 }
+        distanceAlongTripM: { type: number, format: double }
+        deviationM: { type: number, format: double }
+        revisionId: { type: string }
+      required: [reportId, matchId, timestamp, localDate, latitude, longitude, snappedLatitude, snappedLongitude, stopPathIndex, distanceAlongTripM, deviationM, revisionId]
+    EstimatedArrival:
+      type: object
+      description: A bounded crossing interval between two matched positions, not an exact arrival time.
+      properties:
+        startSec: { type: integer, format: int32, description: Earliest crossing in service-day seconds. }
+        endSec: { type: integer, format: int32, description: Latest crossing in service-day seconds. }
+        adherenceStartSec:
+          anyOf:
+          - { type: integer, format: int32 }
+          - { type: 'null' }
+          description: Earliest crossing minus scheduled time, if scheduled.
+        adherenceEndSec:
+          anyOf:
+          - { type: integer, format: int32 }
+          - { type: 'null' }
+          description: Latest crossing minus scheduled time, if scheduled.
+        before: { $ref: '#/components/schemas/PassageSource' }
+        after: { $ref: '#/components/schemas/PassageSource' }
+      required: [startSec, endSec, before, after]
     StopPassage:
       type: object
       properties:
@@ -7082,15 +7118,13 @@ components:
           - type: integer
             format: int32
           - type: 'null'
-          description: When the vehicle was actually observed at this stop, in seconds since midnight of serviceDate, or null
-            if never reached.
+          description: Time of the GPS fix near the stop or confirming its passage, in service-day seconds; it may differ from the actual arrival.
         adherenceSec:
           anyOf:
           - type: integer
             format: int32
           - type: 'null'
-          description: Seconds behind (positive) or ahead of (negative) schedule when observed, or null if never reached.
-            Not guaranteed to equal observedSec minus scheduledSec; see the interpolation note on the underlying match.
+          description: Observed time minus scheduled time in seconds; positive is late, negative is early. Null if either time is unavailable.
         vehicleId:
           type: string
           description: The vehicle that served this trip execution; shared by every passage in the group even when observedSec
@@ -7112,8 +7146,17 @@ components:
           - type: 'null'
           description: Occupancy reported by the AVL ping that produced this passage's observedSec, or null if observedSec
             is null or the feed didn't report occupancy.
-      description: One scheduled stop of one trip execution, as derived on-demand from AVL match history. observedSec/adherenceSec
-        are null when the trip never reached this stop (by stopPathIndex) in the queried window.
+        source:
+          anyOf:
+          - $ref: '#/components/schemas/PassageSource'
+          - type: 'null'
+          description: The position and match selected for this passage, absent when no position was selected.
+        estimatedArrival:
+          anyOf:
+          - $ref: '#/components/schemas/EstimatedArrival'
+          - type: 'null'
+          description: Bounded crossing when two trustworthy positions straddle the stop; excluded from point-sample aggregates.
+      description: One scheduled stop of one trip execution. GPS confirmation, a bounded estimate, or no observation may be available.
       required:
       - tripId
       - routeId

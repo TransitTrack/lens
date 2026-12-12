@@ -1,5 +1,6 @@
 package eu.transittrack.reports.read
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -18,10 +19,14 @@ import eu.transittrack.avl.model.AvlReportRow
 import eu.transittrack.avl.model.AvlReportRowRepository
 import eu.transittrack.avl.model.VehicleMatch
 import eu.transittrack.avl.model.VehicleMatchRepository
+import eu.transittrack.geo.Point
+import eu.transittrack.gtfs.model.Stop
 import eu.transittrack.gtfs.model.StopRepository
 import eu.transittrack.gtfs.model.Trip
 import eu.transittrack.gtfs.model.TripRepository
 import eu.transittrack.gtfs.read.RevisionResolver
+import eu.transittrack.reports.model.EstimatedArrival
+import eu.transittrack.reports.model.PassageSource
 import eu.transittrack.reports.model.StopPassage
 import eu.transittrack.schedule.model.BlockRepository
 import eu.transittrack.schedule.model.BlockTripRepository
@@ -40,6 +45,14 @@ import eu.transittrack.schedule.model.StopPathRepository
  * projection noise without masking a vehicle that genuinely stopped short of the final stop.
  */
 private const val TERMINAL_STOP_TOLERANCE_M = 20.0
+private const val STOP_PROXIMITY_M = 50.0
+private const val MAX_ESTIMATE_GAP_SEC = 300L
+
+/** How far behind a match two later positions must be to show that match was on the wrong branch. */
+private const val WRONG_BRANCH_BEHIND_M = 300.0
+
+/** How long after a match later positions are looked at to judge whether it was on the wrong branch. */
+private const val WRONG_BRANCH_WINDOW_SEC = 900L
 
 /** One vehicle's share of one trip execution: `(tripRowId, serviceDate, vehicleId)`. */
 private typealias VehicleRunKey = Triple<Long, LocalDate, String>
@@ -50,9 +63,8 @@ private typealias VehicleRunKey = Triple<Long, LocalDate, String>
  * execution in the requested window, this reports whether the vehicle arrived on time, early,
  * late, or never reached that stop at all (`observedSec`/`adherenceSec` both `null`).
  *
- * "On time" math itself is not recomputed here: [VehicleMatch.scheduleAdherenceSec] is already
- * computed and persisted per AVL ping during live matching: this service only reuses that stored
- * value for whichever match is picked as the observed passage of a stop.
+ * Stop adherence is the selected observation's service time minus the stop's scheduled time.
+ * The live match's interpolated adherence is used only to reject implausible matches.
  *
  * **One plausible vehicle per trip execution**: feeds without trip descriptors can briefly match a
  * stray vehicle to a trip, so a trip execution `(tripRowId, serviceDate)` may carry matches from
@@ -81,16 +93,10 @@ private typealias VehicleRunKey = Triple<Long, LocalDate, String>
  *   `frequencies.txt`) is only partly handled: it keeps one group per vehicle (exempt from the
  *   one-vehicle rule above), which separates re-runs served by different vehicles, but two runs
  *   of the same frequency-based trip by the *same* vehicle on the same day still collapse into one
- *   group, and a stray vehicle briefly matched to such a trip is not dropped. Not addressed in
- *   Phase 1.
- * - **Revision drift (route/trip id resolution only)**: resolving a `routeId`/`tripId` filter to
- *   trip row ids (via [RevisionResolver]) still always uses the feed's *currently active*
- *   revision, so a `routeId`/`tripId` that only existed in an older revision (and not the current
- *   one) won't resolve. This is deliberately out of scope for Phase 1. The per-group
- *   schedule/stop-path lookups below are NOT subject to this limitation: they use each matched
- *   trip's own `revisionId`, not the globally-resolved one, specifically so a historical
- *   [VehicleMatch] from an older revision still joins against the schedule/pattern shape it was
- *   actually matched under.
+ *   group (each run is cleaned on its own, but the first run's observation wins at every stop),
+ *   and a stray vehicle briefly matched to such a trip is not dropped. Their stored schedule is the
+ *   template run starting at 0, so their passages carry no adherence. Not addressed in Phase 1.
+ * - Historical matches use their own trip revision for filtering and schedule/stop-path lookups.
  */
 @Service
 @ConditionalOnRole(Role.API)
@@ -124,31 +130,37 @@ class StopPassageDerivationService(
 
         val matches: List<VehicleMatch> =
             when {
-                tripId != null -> {
-                    val trip =
-                        trips.findByTripId(revisionId, tripId)
-                            ?: throw IllegalArgumentException("no trip '$tripId' in revision $revisionId")
-                    vehicleMatches.findForTripsInWindow(feedCode, setOf(trip.id!!), from, until)
-                }
-
-                routeId != null -> {
-                    val routeTrips = trips.findByRouteId(revisionId, routeId)
-                    if (routeTrips.isEmpty()) {
-                        throw IllegalArgumentException("no route '$routeId' in revision $revisionId")
-                    }
-                    vehicleMatches.findForTripsInWindow(
-                        feedCode,
-                        routeTrips.map { it.id!! },
-                        from,
-                        until,
-                    )
+                tripId != null || routeId != null -> {
+                    vehicleMatches.findForTripOrRouteInWindow(feedCode, tripId, routeId, from, until)
                 }
 
                 else -> {
                     vehicleMatches.findInWindow(feedCode, from, until)
                 }
             }
-        if (matches.isEmpty()) return emptyList()
+        if (matches.isEmpty()) {
+            if (tripId != null && trips.findByTripId(revisionId, tripId) == null) {
+                throw IllegalArgumentException("no trip '$tripId' in revision $revisionId")
+            }
+            if (tripId == null && routeId != null && trips.findByRouteId(revisionId, routeId).isEmpty()) {
+                throw IllegalArgumentException("no route '$routeId' in revision $revisionId")
+            }
+            return emptyList()
+        }
+
+        // A trip-scoped fetch omits assignments to other trips. Those assignments are needed to
+        // detect a gap before a vehicle returns, rather than fabricating a passage at that return.
+        val vehicleHistory =
+            if (tripId == null && routeId == null) {
+                matches
+            } else {
+                matches
+                    .map { it.vehicleId }
+                    .distinct()
+                    .chunked(5_000)
+                    .flatMap { vehicleMatches.findForVehiclesInWindow(feedCode, it, from, until) }
+            }
+        val timelineByVehicle = vehicleHistory.groupBy { it.vehicleId }.mapValues { (_, history) -> VehicleTimeline(history) }
 
         // Chunked to stay well under Postgres's ~65,535 bind-parameter limit: at realistic AVL
         // polling volume (and the 14-day retention window this feature relies on), an unscoped or
@@ -176,7 +188,7 @@ class StopPassageDerivationService(
 
         val scheduleCache = mutableMapOf<Long, List<ScheduleTime>>()
         val stopPathCache = mutableMapOf<Long, List<StopPath>>()
-        val stopNameCache = mutableMapOf<Long, Map<String, String?>>()
+        val stopCache = mutableMapOf<Long, Map<String, Stop>>()
         val blockIdCache = mutableMapOf<Long, String?>()
 
         // The trip's GTFS block_id, else the block derivation put it in: feeds that omit block_id
@@ -218,14 +230,46 @@ class StopPassageDerivationService(
                         stopPaths.findByTripPatternOrdered(tripRevisionId, tripPatternId)
                     }
                 val stopIdByIndex = paths.associate { it.stopPathIndex to it.stopId }
-                val stopNameByStopId =
-                    stopNameCache.getOrPut(tripPatternId) {
+                val stopById =
+                    stopCache.getOrPut(tripPatternId) {
                         stops
                             .findByStopIds(tripRevisionId, paths.map { it.stopId }.distinct())
-                            .associate { it.stopId to it.stopName }
+                            .associateBy { it.stopId }
                     }
 
-                val sortedMatches = group.map { it.match }.sortedBy { it.ts }
+                val plausibleProgress = mutableListOf<VehicleMatch>()
+                for (match in group.map { it.match }.sortedBy { it.ts }) {
+                    val previous = plausibleProgress.lastOrNull()
+                    if (previous != null) {
+                        val elapsed = Duration.between(previous.ts, match.ts).toMillis() / 1000.0
+                        val maxProgress = props.match.progressToleranceM + elapsed * props.match.maxProgressSpeedMps
+                        if (elapsed >= 0 && match.distanceAlongTripM - previous.distanceAlongTripM > maxProgress) continue
+                    }
+                    plausibleProgress.add(match)
+                }
+                // A frequency-based or unscheduled trip can be run again by the same vehicle the
+                // same day: the next run's start must not count as positions behind the last run.
+                val runs = if (hasClockSchedule(trip)) listOf(plausibleProgress) else splitAtRestarts(plausibleProgress)
+                val cleanedMatches = runs.flatMap(::withoutWrongBranch)
+                var previousMatch: VehicleMatch? = null
+                var uncertainSegment: Int? = null
+                val timeline = timelineByVehicle[vehicleId]
+
+                fun assignedElsewhere(
+                    after: Instant,
+                    before: Instant,
+                ) = timeline?.assignedElsewhereBetween(tripRowId, after, before) == true
+                val sortedMatches = cleanedMatches.filter { match ->
+                    val previous = previousMatch
+                    if (previous != null && assignedElsewhere(previous.ts, match.ts)) {
+                        uncertainSegment = match.stopPathIndex
+                    }
+                    previousMatch = match
+                    val uncertain = uncertainSegment
+                    if (uncertain != null && match.stopPathIndex > uncertain) uncertainSegment = null
+                    uncertainSegment == null
+                }
+                if (sortedMatches.isEmpty()) return@flatMap emptyList()
                 // The fleet name can change mid-run (e.g. a renamed Traccar device): the newest one wins.
                 val vehicleLabel =
                     group
@@ -234,44 +278,43 @@ class StopPassageDerivationService(
                         .maxByOrNull { it.ts }
                         ?.vehicleLabel
 
-                // A VehicleMatch's stopPathIndex is the SpatialMatcher-reported segment the vehicle
-                // was traveling on at ping time, not the stop it had arrived at: because
-                // PatternGeometry.endOfPath(i) = stopPathCumM[i+1], stop k physically sits at
-                // cumulative distance cum[k+1], so a ping that reports stopPathIndex == j means the
-                // vehicle is traveling the segment ending at stop j - i.e. it has *already arrived*
-                // at stop (j-1), and has *not yet* arrived at stop j. The first ping that confirms
-                // arrival at stop k is therefore the first (by ts) match whose reported
-                // stopPathIndex is STRICTLY GREATER than k, not `>=` - using `>=` latches onto the
-                // ping that merely approaches stop k (still en route) as if it were the arrival,
-                // attributing every passage one stop early.
-                //
-                // The earliest-by-ts match's reported stopPathIndex (`m`) tells us the vehicle had
-                // already arrived at stop (m - 1) by the time AVL coverage for this execution began
-                // (per the rule above), with no bound at all on how long before that arrival
-                // actually happened - so stop (m - 1) is the most-recent stop this coverage can
-                // meaningfully attest to (approximated by this very first ping, same convention used
-                // for every other stop passage), while every stop strictly before it (index < m - 1)
-                // has no data point bounding it whatsoever and must stay null rather than inherit
-                // this first match (e.g. AVL starting late, already approaching stopPathIndex 10 -
-                // meaning stop 9 was just reached and stops 0-8 must stay null).
+                // A match in segment j confirms the vehicle has reached stop j-1. Only use
+                // that immediately following segment: a jump over several segments cannot tell
+                // when the skipped stops were reached. Stops before coverage remain unobserved.
                 val minObservedStopPathIndex = sortedMatches.first().stopPathIndex
 
-                // SpatialMatcher.stopPathIndexAt clamps its result to the pattern's last stop-path
-                // index (paths.size - 1): no AVL match for an n-path pattern can ever report
-                // stopPathIndex == n, so "one past the last stop" can never be observed as an index.
-                // For every OTHER stop the strict `>` rule above is correct (see the comment above),
-                // but applied unchanged to the pattern's FINAL scheduled stop it can never be
-                // satisfied by any real data, making the terminal stop always come back unreached.
-                // Special-case it: accept a match AT the last stop-path index whose distance along
-                // the trip is within TERMINAL_STOP_TOLERANCE_M of the pattern's total shape length -
-                // i.e. the vehicle has essentially reached the end of the route - in addition to (for
-                // robustness, though currently unreachable given the clamp) any match reporting an
-                // index strictly past it.
+                // The terminal segment is clamped, so reaching the final stop also requires a
+                // position close to the pattern's end.
                 val lastStopPathIndex = paths.maxOfOrNull { it.stopPathIndex }
                 val totalLengthM = paths.sumOf { it.lengthM }
 
+                fun sourceOf(match: VehicleMatch): PassageSource? =
+                    reportsById[match.avlReportId]?.let { report ->
+                        PassageSource(
+                            reportId = match.avlReportId.toString(), matchId = match.id.toString(), timestamp = match.ts.toString(),
+                            localDate = match.ts
+                                .atZone(zone)
+                                .toLocalDate()
+                                .toString(),
+                            latitude = report.lat, longitude = report.lon,
+                            snappedLatitude = match.snappedLat, snappedLongitude = match.snappedLon, stopPathIndex = match.stopPathIndex,
+                            distanceAlongTripM = match.distanceAlongTripM, deviationM = match.deviationM,
+                            revisionId = match.revisionId
+                                .toString(),
+                        )
+                    }
+
                 schedule.map { scheduleTime ->
                     val isTerminalStop = lastStopPathIndex != null && scheduleTime.stopPathIndex == lastStopPathIndex
+                    val stopId = stopIdByIndex[scheduleTime.stopPathIndex] ?: ""
+                    val stop = stopById[stopId]
+
+                    fun nearStop(match: VehicleMatch): Boolean {
+                        val lat = stop?.stopLat ?: return false
+                        val lon = stop.stopLon ?: return false
+                        val report = reportsById[match.avlReportId] ?: return false
+                        return Point(report.lat, report.lon).distance(Point(lat, lon)) <= STOP_PROXIMITY_M
+                    }
                     val observedMatch =
                         if (scheduleTime.stopPathIndex < minObservedStopPathIndex - 1) {
                             null
@@ -280,24 +323,58 @@ class StopPassageDerivationService(
                                 it.stopPathIndex > scheduleTime.stopPathIndex ||
                                     (
                                         it.stopPathIndex == scheduleTime.stopPathIndex &&
-                                            totalLengthM - it.distanceAlongTripM <= TERMINAL_STOP_TOLERANCE_M
+                                            (
+                                                totalLengthM - it.distanceAlongTripM <= TERMINAL_STOP_TOLERANCE_M ||
+                                                    (totalLengthM - it.distanceAlongTripM <= STOP_PROXIMITY_M && nearStop(it))
+                                            )
                                     )
                             }
                         } else {
-                            sortedMatches.firstOrNull { it.stopPathIndex > scheduleTime.stopPathIndex }
+                            sortedMatches.firstOrNull { it.stopPathIndex == scheduleTime.stopPathIndex + 1 }
+                                ?: sortedMatches.firstOrNull { it.stopPathIndex == scheduleTime.stopPathIndex && nearStop(it) }
                         }
-                    val stopId = stopIdByIndex[scheduleTime.stopPathIndex] ?: ""
+                    val observedSec = observedMatch?.let { TemporalMatcher.toServiceSeconds(it.ts, zone, serviceDate) }
+                    val scheduledSec = scheduleTime.arrivalSec ?: scheduleTime.departureSec
+                    // A frequency-based or unscheduled trip's schedule is its template run from 0,
+                    // not clock time: there is nothing to measure adherence against.
+                    val adherenceBaseSec = scheduledSec?.takeIf { hasClockSchedule(trip) }
+                    val stopAlongM = paths.filter { it.stopPathIndex <= scheduleTime.stopPathIndex }.sumOf { it.lengthM }
+                    val interval = if (observedMatch != null) {
+                        null
+                    } else {
+                        sortedMatches.windowed(2).firstNotNullOfOrNull { (before, after) ->
+                            val gap = Duration.between(before.ts, after.ts).seconds
+                            val crossed = before.stopPathIndex <= scheduleTime.stopPathIndex &&
+                                after.stopPathIndex > scheduleTime.stopPathIndex &&
+                                before.distanceAlongTripM < stopAlongM &&
+                                after.distanceAlongTripM >= stopAlongM
+                            val otherTrip = assignedElsewhere(before.ts, after.ts)
+                            if (!crossed || gap !in 1..MAX_ESTIMATE_GAP_SEC || otherTrip) return@firstNotNullOfOrNull null
+                            val start = TemporalMatcher.toServiceSeconds(before.ts, zone, serviceDate)
+                            val end = TemporalMatcher.toServiceSeconds(after.ts, zone, serviceDate)
+                            val beforeSource = sourceOf(before) ?: return@firstNotNullOfOrNull null
+                            val afterSource = sourceOf(after) ?: return@firstNotNullOfOrNull null
+                            if (end <= start) {
+                                null
+                            } else {
+                                EstimatedArrival(
+                                    start, end, beforeSource, afterSource,
+                                    adherenceBaseSec?.let { start - it }, adherenceBaseSec?.let { end - it },
+                                )
+                            }
+                        }
+                    }
                     StopPassage(
                         tripId = trip.tripId,
                         routeId = trip.routeId,
                         blockId = blockIdOf(trip),
                         serviceDate = serviceDate,
                         stopId = stopId,
-                        stopName = stopNameByStopId[stopId],
+                        stopName = stop?.stopName,
                         stopPathIndex = scheduleTime.stopPathIndex,
-                        scheduledSec = scheduleTime.arrivalSec ?: scheduleTime.departureSec,
-                        observedSec = observedMatch?.let { TemporalMatcher.toServiceSeconds(it.ts, zone, serviceDate) },
-                        adherenceSec = observedMatch?.scheduleAdherenceSec,
+                        scheduledSec = scheduledSec,
+                        observedSec = observedSec,
+                        adherenceSec = if (observedSec != null && adherenceBaseSec != null) observedSec - adherenceBaseSec else null,
                         vehicleId = vehicleId,
                         vehicleLabel = vehicleLabel,
                         direction = trip.directionId,
@@ -305,6 +382,8 @@ class StopPassageDerivationService(
                             observedMatch?.let { reportsById[it.avlReportId]?.occupancyStatus }?.let {
                                 runCatching { AvlOccupancyStatus.entries[it] }.getOrNull()
                             },
+                        source = observedMatch?.let(::sourceOf),
+                        estimatedArrival = interval,
                     )
                 }
             }
@@ -314,6 +393,40 @@ class StopPassageDerivationService(
             // calendar-date range so such a group never leaks into an adjacent day's query.
             .filter { it.serviceDate >= startDate && it.serviceDate <= endDate }
     }
+
+    /**
+     * [matches] (in time order) cut into one list per run: a new run starts when the vehicle is back
+     * in the pattern's first segment, before its second stop, well behind where it was.
+     */
+    private fun splitAtRestarts(matches: List<VehicleMatch>): List<List<VehicleMatch>> {
+        val runs = mutableListOf<MutableList<VehicleMatch>>()
+        for (match in matches) {
+            val previous = runs.lastOrNull()?.lastOrNull()
+            val restart = previous != null &&
+                match.stopPathIndex <= 1 &&
+                match.distanceAlongTripM < previous.distanceAlongTripM - WRONG_BRANCH_BEHIND_M
+            if (previous == null || restart) runs.add(mutableListOf())
+            runs.last().add(match)
+        }
+        return runs
+    }
+
+    /**
+     * [run] (in time order) without matches projected onto the wrong branch. Older persisted matches
+     * may have snapped to a later branch after a long gap, so speed alone cannot disprove them. Two
+     * consecutive later positions substantially behind a match corroborate a wrong projection.
+     */
+    private fun withoutWrongBranch(run: List<VehicleMatch>): List<VehicleMatch> =
+        run.filterIndexed { index, candidate ->
+            var consecutiveBehind = 0
+            for (later in run.subList(index + 1, run.size)) {
+                if (Duration.between(candidate.ts, later.ts).seconds > WRONG_BRANCH_WINDOW_SEC) break
+                consecutiveBehind =
+                    if (later.distanceAlongTripM < candidate.distanceAlongTripM - WRONG_BRANCH_BEHIND_M) consecutiveBehind + 1 else 0
+                if (consecutiveBehind >= 2) break
+            }
+            consecutiveBehind < 2
+        }
 
     /** One AVL match, with its trip and the service date of the trip execution it belongs to. */
     private data class ResolvedMatch(
@@ -360,4 +473,49 @@ class StopPassageDerivationService(
                         .size
                 }.thenBy { it.key.third },
         )
+}
+
+/**
+ * One vehicle's matches in time order, answering whether it was assigned to another trip
+ * between two instants in `O(log n)`, so a feed-wide query doesn't rescan its whole history
+ * for every pair of matches.
+ */
+internal class VehicleTimeline(
+    history: List<VehicleMatch>,
+) {
+    private val sorted = history.sortedBy { it.ts }
+    private val ts = Array(sorted.size) { sorted[it].ts }
+    private val tripRowIds = LongArray(sorted.size) { sorted[it].tripRowId }
+
+    /** For each index, the first index at or after it whose trip differs from that index's trip. */
+    private val nextOtherTrip =
+        IntArray(sorted.size).also { next ->
+            for (i in sorted.indices.reversed()) {
+                next[i] = if (i + 1 < sorted.size && tripRowIds[i + 1] == tripRowIds[i]) next[i + 1] else i + 1
+            }
+        }
+
+    /** Whether a match on a trip other than [tripRowId] lies strictly between [after] and [before]. */
+    fun assignedElsewhereBetween(
+        tripRowId: Long,
+        after: Instant,
+        before: Instant,
+    ): Boolean {
+        val first = firstIndexWhere { it > after }
+        val end = firstIndexWhere { it >= before }
+        if (first >= end) return false
+        if (tripRowIds[first] != tripRowId) return true
+        return nextOtherTrip[first] < end
+    }
+
+    /** The first index whose timestamp satisfies [reached], a predicate monotone in time. */
+    private inline fun firstIndexWhere(reached: (Instant) -> Boolean): Int {
+        var lo = 0
+        var hi = ts.size
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (reached(ts[mid])) hi = mid else lo = mid + 1
+        }
+        return lo
+    }
 }

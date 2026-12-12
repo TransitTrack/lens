@@ -772,6 +772,28 @@
       "gtfsTime": "gtfs {time}"
     }
   },
+  "passageTiming": {
+    "confirmed": "Punct GPS",
+    "estimated": "Interval estimat",
+    "noSchedule": "Fără orar",
+    "before": "Poziția dinaintea stației",
+    "after": "Poziția de după stație",
+    "explanation": "Punctul GPS este lângă sau după stație și poate diferi de sosirea reală; intervalele estimate nu intră în statistici."
+  },
+  "passageSource": {
+    "title": "Sursă AVL",
+    "show": "Vezi sursa",
+    "timestamp": "Momentul poziției (UTC)",
+    "reportId": "ID înregistrare AVL",
+    "matchId": "ID potrivire",
+    "revision": "Revizie GTFS",
+    "segment": "Indice segment potrivit",
+    "distance": "Distanță pe traseu",
+    "deviation": "Distanță față de traseu",
+    "position": "Poziție GPS",
+    "snapped": "Poziție pe traseu",
+    "history": "Vezi toate pozițiile vehiculului din această zi"
+  },
   "reports": {
     "adherence": {
       "unscheduled": "Neprogramat",

@@ -772,6 +772,28 @@
       "gtfsTime": "gtfs {time}"
     }
   },
+  "passageTiming": {
+    "confirmed": "Point GPS",
+    "estimated": "Intervalle estimé",
+    "noSchedule": "Sans horaire",
+    "before": "Position avant l’arrêt",
+    "after": "Position après l’arrêt",
+    "explanation": "Le point GPS est proche ou après l’arrêt et peut différer de l’arrivée réelle ; les intervalles estimés sont exclus des statistiques."
+  },
+  "passageSource": {
+    "title": "Source AVL",
+    "show": "Voir la source",
+    "timestamp": "Heure de position (UTC)",
+    "reportId": "ID du relevé AVL",
+    "matchId": "ID de correspondance",
+    "revision": "Révision GTFS",
+    "segment": "Indice du segment associé",
+    "distance": "Distance sur le trajet",
+    "deviation": "Distance à la trajectoire",
+    "position": "Position GPS",
+    "snapped": "Position sur le trajet",
+    "history": "Voir toutes les positions du véhicule pour ce jour"
+  },
   "reports": {
     "adherence": {
       "unscheduled": "Hors horaire",

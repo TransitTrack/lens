@@ -149,5 +149,20 @@ class ReportsRestController(
             stopName = p.stopName,
             scheduledSec = p.scheduledSec, observedSec = p.observedSec, adherenceSec = p.adherenceSec,
             direction = p.direction, occupancyStatus = p.occupancyStatus?.let { AvlOccupancyStatus.valueOf(it.name) },
+            source = p.source?.let(::source),
+            estimatedArrival = p.estimatedArrival?.let {
+                eu.transittrack.rest.generated.model.EstimatedArrival(
+                    startSec = it.startSec, endSec = it.endSec, before = source(it.before), after = source(it.after),
+                    adherenceStartSec = it.adherenceStartSec, adherenceEndSec = it.adherenceEndSec,
+                )
+            },
+        )
+
+    private fun source(p: eu.transittrack.reports.model.PassageSource) =
+        eu.transittrack.rest.generated.model.PassageSource(
+            reportId = p.reportId, matchId = p.matchId, timestamp = p.timestamp, localDate = p.localDate,
+            latitude = p.latitude, longitude = p.longitude, snappedLatitude = p.snappedLatitude,
+            snappedLongitude = p.snappedLongitude, stopPathIndex = p.stopPathIndex,
+            distanceAlongTripM = p.distanceAlongTripM, deviationM = p.deviationM, revisionId = p.revisionId,
         )
 }

@@ -12,6 +12,8 @@ import { useFeeds } from '~/composables/useFeeds'
 import { useReportCoverage } from '~/composables/api/useReportCoverage'
 import ReportCoverageStrip from '~/components/reports/ReportCoverageStrip.vue'
 import DateRangeInput from '~/components/reports/DateRangeInput.vue'
+import PassageSourceDetails from '~/components/reports/PassageSourceDetails.vue'
+import PassageTiming from '~/components/reports/PassageTiming.vue'
 import { adherenceBadge } from '~/utils/adherence'
 import { isValidAdherenceRange } from '~/utils/adherenceReport'
 import { formatHm } from '~/utils/tripFilters'
@@ -122,7 +124,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
   {
     accessorKey: 'observedSec',
     header: t('reports.col.observedTime'),
-    cell: ({ row }) => formatHm(row.original.observedSec),
+    cell: ({ row }) => h(PassageTiming, { passage: row.original, kind: 'arrival' }),
   },
   {
     id: 'adherence',
@@ -132,11 +134,16 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
       // reporting gap), not "not on a scheduled trip" - `adherenceBadge`'s live-tracking
       // "Unscheduled" label would be misleading next to a real Scheduled-time value.
       if (row.original.adherenceSec == null) {
-        return h(UBadge, { color: 'neutral', variant: 'subtle' }, { default: () => t('reports.adherence.notObserved') })
+        return h(PassageTiming, { passage: row.original, kind: 'adherence' })
       }
       const badge = adherenceBadge(row.original.adherenceSec, t)
       return h(UBadge, { color: badge.color, variant: 'subtle' }, { default: () => badge.label })
     },
+  },
+  {
+    id: 'source',
+    header: t('passageSource.title'),
+    cell: ({ row }) => h(PassageSourceDetails, { passage: row.original }),
   },
 ])
 </script>
@@ -250,6 +257,7 @@ const columns = computed<TableColumn<ReportRow>[]>(() => [
           {{ $t('reports.stop.empty') }}
         </p>
         <UTable v-else :data="rows" :columns="columns" :ui="{ td: 'py-4', th: 'py-3.5' }" />
+        <p v-if="rows.length" class="p-4 text-xs text-dimmed">{{ $t('passageTiming.explanation') }}</p>
       </section>
     </div>
   </AppPage>

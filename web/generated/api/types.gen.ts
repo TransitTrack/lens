@@ -1470,7 +1470,55 @@ export type Headway = {
 };
 
 /**
- * One scheduled stop of one trip execution, as derived on-demand from AVL match history. observedSec/adherenceSec are null when the trip never reached this stop (by stopPathIndex) in the queried window.
+ * AVL position selected for this passage and its persisted vehicle match.
+ */
+export type PassageSource = {
+    reportId: string;
+    matchId: string;
+    /**
+     * ISO-8601 instant of the AVL position.
+     */
+    timestamp: string;
+    /**
+     * Calendar date of the position in the feed's time zone.
+     */
+    localDate: string;
+    latitude: number;
+    longitude: number;
+    snappedLatitude: number;
+    snappedLongitude: number;
+    stopPathIndex: number;
+    distanceAlongTripM: number;
+    deviationM: number;
+    revisionId: string;
+};
+
+/**
+ * A bounded crossing interval between two matched positions, not an exact arrival time.
+ */
+export type EstimatedArrival = {
+    /**
+     * Earliest crossing in service-day seconds.
+     */
+    startSec: number;
+    /**
+     * Latest crossing in service-day seconds.
+     */
+    endSec: number;
+    /**
+     * Earliest crossing minus scheduled time, if scheduled.
+     */
+    adherenceStartSec?: number | null;
+    /**
+     * Latest crossing minus scheduled time, if scheduled.
+     */
+    adherenceEndSec?: number | null;
+    before: PassageSource;
+    after: PassageSource;
+};
+
+/**
+ * One scheduled stop of one trip execution. GPS confirmation, a bounded estimate, or no observation may be available.
  */
 export type StopPassage = {
     tripId: string;
@@ -1491,11 +1539,11 @@ export type StopPassage = {
      */
     scheduledSec?: number | null;
     /**
-     * When the vehicle was actually observed at this stop, in seconds since midnight of serviceDate, or null if never reached.
+     * Time of the GPS fix near the stop or confirming its passage, in service-day seconds; it may differ from the actual arrival.
      */
     observedSec?: number | null;
     /**
-     * Seconds behind (positive) or ahead of (negative) schedule when observed, or null if never reached. Not guaranteed to equal observedSec minus scheduledSec; see the interpolation note on the underlying match.
+     * Observed time minus scheduled time in seconds; positive is late, negative is early. Null if either time is unavailable.
      */
     adherenceSec?: number | null;
     /**
@@ -1514,6 +1562,14 @@ export type StopPassage = {
      * Occupancy reported by the AVL ping that produced this passage's observedSec, or null if observedSec is null or the feed didn't report occupancy.
      */
     occupancyStatus?: AvlOccupancyStatus | null;
+    /**
+     * The position and match selected for this passage, absent when no position was selected.
+     */
+    source?: PassageSource | null;
+    /**
+     * Bounded crossing when two trustworthy positions straddle the stop; excluded from point-sample aggregates.
+     */
+    estimatedArrival?: EstimatedArrival | null;
 };
 
 /**
