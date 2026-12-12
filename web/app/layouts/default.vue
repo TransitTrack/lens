@@ -224,6 +224,16 @@ const REPORTS: NavLeaf[] = [
     icon: 'i-lucide-layers',
     path: '/reports/adherence-blocks',
   },
+  {
+    labelKey: 'nav.predictionAccuracy',
+    icon: 'i-lucide-target',
+    path: '/reports/prediction-accuracy',
+  },
+  {
+    labelKey: 'nav.predictionReplay',
+    icon: 'i-lucide-history',
+    path: '/reports/prediction-replay',
+  },
 ]
 
 const SCHEDULE: NavLeaf[] = [

@@ -61,6 +61,8 @@
     "preparingDataset": "Preparing the first dataset. Browsing will unlock when it is ready.",
     "loadingFeedStatus": "Loading feed status…",
     "blockAdherenceSummary": "Block adherence summary",
+    "predictionAccuracy": "Prediction accuracy",
+    "predictionReplay": "Prediction replay",
     "adherenceByBlock": "Adherence by block",
     "gtfsRt": "GTFS-RT feeds"
   },
@@ -842,7 +844,8 @@
     "noRealtime": {
       "adherence": "schedule adherence reports",
       "avl": "AVL reports",
-      "headway": "headway analysis"
+      "headway": "headway analysis",
+      "accuracy": "prediction accuracy reports"
     },
     "col": {
       "serviceDate": "Service date",
@@ -1028,6 +1031,76 @@
       "missing": "Block {id} has no data in this range.",
       "empty": "No schedule adherence data for this block in this range.",
       "all": "All blocks"
+    },
+    "accuracy": {
+      "title": "Prediction accuracy",
+      "description": "Compare how close each prediction method came to the actual arrivals, side by side and by how far ahead it predicted.",
+      "route": "Route",
+      "allRoutes": "All routes",
+      "direction": "Direction",
+      "anyDirection": "Either direction",
+      "directionN": "Direction {n}",
+      "day": "Day",
+      "anyDay": "Any day",
+      "dayType": {
+        "WEEKDAY": "Weekdays",
+        "SATURDAY": "Saturdays",
+        "SUNDAY": "Sundays"
+      },
+      "time": "Time of day",
+      "anyTime": "All day",
+      "timeBand": {
+        "NIGHT": "Night",
+        "MORNING_PEAK": "Morning peak",
+        "MIDDAY": "Midday",
+        "AFTERNOON_PEAK": "Afternoon peak",
+        "EVENING": "Evening"
+      },
+      "retention": "Prediction errors are kept {days} days; earlier dates have no data.",
+      "error": "Prediction accuracy unavailable",
+      "empty": "No scored predictions for these filters.",
+      "best": "Most accurate",
+      "mae": "Mean absolute error",
+      "maeHint": "How far off the predicted arrival was, on average. Lower is better.",
+      "bias": "Bias",
+      "biasLate": "Buses arrived {value} later than predicted",
+      "biasEarly": "Buses arrived {value} earlier than predicted",
+      "biasNone": "No systematic bias",
+      "p90": "90% within",
+      "p95": "95% within",
+      "coverage": "Coverage",
+      "confidence": "Within its confidence band",
+      "paired": "{paired} of {eligible} predictions compared on equal terms",
+      "byHorizon": "Error by lead time",
+      "byHorizonHint": "Mean absolute error for predictions made at most this long before the arrival.",
+      "lead": "≤ {m} min",
+      "leadColumn": "Lead time",
+      "samples": "({n})",
+      "replayLink": "Replay a trip"
+    },
+    "replay": {
+      "title": "Prediction replay",
+      "description": "Replay a past trip stop by stop: what each prediction method said before the bus arrived, next to when it actually did.",
+      "serviceDate": "Service date",
+      "chooseRoute": "Choose a route",
+      "pickRoute": "Choose a route to see its trips with scored predictions on this day.",
+      "noTrips": "No trip of this route has scored predictions on this day. Prediction errors are kept 30 days.",
+      "tripsHint": "Mean absolute error over all lead times; the most accurate method of each trip is highlighted. Open a trip to replay it.",
+      "start": "Start",
+      "tripColumn": "Trip",
+      "vehicles": "Vehicles",
+      "stopsScored": "Stops scored",
+      "trip": "Trip {trip}",
+      "backToTrips": "Back to the trips",
+      "vehicle": "Vehicle {vehicle}",
+      "predictedAhead": "Predicted",
+      "unavailable": "Replay unavailable",
+      "howToRead": "Each method's predicted arrival made {lead} before the bus reached the stop, and how far off it was (actual minus predicted).",
+      "tripMae": "{value} mean error · {n} stops",
+      "stop": "Stop",
+      "scheduled": "Scheduled",
+      "actual": "Actual",
+      "errorLegend": "+ the bus came later than predicted, − earlier. Green within 1 min, amber within 3 min, red beyond; the closest method at each stop is shaded."
     }
   },
   "drafts": {

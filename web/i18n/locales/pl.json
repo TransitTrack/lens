@@ -61,6 +61,8 @@
     "preparingDataset": "Przygotowywanie pierwszego zestawu danych. Przeglądanie zostanie odblokowane, gdy będzie gotowy.",
     "loadingFeedStatus": "Ładowanie stanu źródła danych…",
     "blockAdherenceSummary": "Podsumowanie punktualności blokowej",
+    "predictionAccuracy": "Trafność prognoz",
+    "predictionReplay": "Odtworzenie prognoz",
     "adherenceByBlock": "Punktualność wg bloku",
     "gtfsRt": "Strumienie GTFS-RT"
   },
@@ -842,7 +844,8 @@
     "noRealtime": {
       "adherence": "raportowanie punktualności",
       "avl": "raportowanie AVL",
-      "headway": "analizowanie odstępów"
+      "headway": "analizowanie odstępów",
+      "accuracy": "raporty trafności prognoz"
     },
     "col": {
       "serviceDate": "Dzień kursowania",
@@ -1028,6 +1031,76 @@
       "missing": "Blok {id} nie ma danych w tym zakresie.",
       "empty": "Brak danych o punktualności tego bloku w tym zakresie.",
       "all": "Wszystkie bloki"
+    },
+    "accuracy": {
+      "title": "Trafność prognoz",
+      "description": "Porównaj, jak blisko rzeczywistych przyjazdów były poszczególne metody prognozowania, obok siebie i według wyprzedzenia.",
+      "route": "Linia",
+      "allRoutes": "Wszystkie linie",
+      "direction": "Kierunek",
+      "anyDirection": "Oba kierunki",
+      "directionN": "Kierunek {n}",
+      "day": "Dzień",
+      "anyDay": "Każdy dzień",
+      "dayType": {
+        "WEEKDAY": "Dni robocze",
+        "SATURDAY": "Soboty",
+        "SUNDAY": "Niedziele"
+      },
+      "time": "Pora dnia",
+      "anyTime": "Cały dzień",
+      "timeBand": {
+        "NIGHT": "Noc",
+        "MORNING_PEAK": "Szczyt poranny",
+        "MIDDAY": "Południe",
+        "AFTERNOON_PEAK": "Szczyt popołudniowy",
+        "EVENING": "Wieczór"
+      },
+      "retention": "Błędy prognoz są przechowywane przez {days} dni; dla wcześniejszych dat brak danych.",
+      "error": "Trafność prognoz niedostępna",
+      "empty": "Brak ocenionych prognoz dla tych filtrów.",
+      "best": "Najdokładniejsza",
+      "mae": "Średni błąd bezwzględny",
+      "maeHint": "O ile średnio pomyliła się prognozowana godzina przyjazdu. Mniej znaczy lepiej.",
+      "bias": "Obciążenie",
+      "biasLate": "Autobusy przyjeżdżały {value} później, niż prognozowano",
+      "biasEarly": "Autobusy przyjeżdżały {value} wcześniej, niż prognozowano",
+      "biasNone": "Brak systematycznego obciążenia",
+      "p90": "90% w granicach",
+      "p95": "95% w granicach",
+      "coverage": "Pokrycie",
+      "confidence": "W przedziale ufności",
+      "paired": "{paired} z {eligible} prognoz porównanych na równych warunkach",
+      "byHorizon": "Błąd według wyprzedzenia",
+      "byHorizonHint": "Średni błąd bezwzględny prognoz wykonanych najwyżej tyle przed przyjazdem.",
+      "lead": "≤ {m} min",
+      "leadColumn": "Wyprzedzenie",
+      "samples": "({n})",
+      "replayLink": "Odtwórz kurs"
+    },
+    "replay": {
+      "title": "Odtworzenie prognoz",
+      "description": "Odtwórz miniony kurs przystanek po przystanku: co przewidywała każda metoda przed przyjazdem autobusu, obok rzeczywistej godziny przyjazdu.",
+      "serviceDate": "Dzień kursowania",
+      "chooseRoute": "Wybierz linię",
+      "pickRoute": "Wybierz linię, aby zobaczyć jej kursy z ocenionymi prognozami w tym dniu.",
+      "noTrips": "Żaden kurs tej linii nie ma ocenionych prognoz w tym dniu. Błędy prognoz są przechowywane przez 30 dni.",
+      "tripsHint": "Średni błąd bezwzględny ze wszystkich wyprzedzeń; najdokładniejsza metoda każdego kursu jest wyróżniona. Otwórz kurs, aby go odtworzyć.",
+      "start": "Odjazd",
+      "tripColumn": "Kurs",
+      "vehicles": "Pojazdy",
+      "stopsScored": "Ocenione przystanki",
+      "trip": "Kurs {trip}",
+      "backToTrips": "Wróć do kursów",
+      "vehicle": "Pojazd {vehicle}",
+      "predictedAhead": "Prognoza z wyprzedzeniem",
+      "unavailable": "Odtworzenie niedostępne",
+      "howToRead": "Prognozowany przyjazd każdej metody wykonany {lead} przed dotarciem autobusu na przystanek i o ile się pomylił (rzeczywisty minus prognozowany).",
+      "tripMae": "średni błąd {value} · {n} przystanków",
+      "stop": "Przystanek",
+      "scheduled": "Rozkładowo",
+      "actual": "Rzeczywiście",
+      "errorLegend": "+ autobus przyjechał później, niż prognozowano, − wcześniej. Zielony do 1 min, żółty do 3 min, czerwony powyżej; najbliższa metoda na każdym przystanku jest wyróżniona."
     }
   },
   "drafts": {

@@ -146,7 +146,7 @@ export type AvlReport = {
     descTripId?: string | null;
     matchStatus: MatchStatus;
     /**
-     * The resolved trip match, present only when matchStatus is MATCHED.
+     * The resolved trip match, present only when matchStatus is MATCHED and the matched trip still exists. Historical matches can outlive their GTFS trip; in that case the status remains MATCHED but this field is null.
      */
     match?: AvlReportMatch | null;
 };
@@ -1426,6 +1426,97 @@ export type PredictionAccuracySummary = {
      * The same statistics per lead-time horizon, shortest first.
      */
     byHorizon: Array<PredictionAccuracyHorizon>;
+};
+
+export type TripPredictionAccuracy = {
+    tripId: string;
+    routeId: string;
+    directionId?: number | null;
+    tripHeadsign?: string | null;
+    /**
+     * Scheduled start, seconds after the service day's start (may pass 24 h).
+     */
+    startSec?: number | null;
+    vehicleIds: Array<string>;
+    /**
+     * Stops with a scored actual arrival.
+     */
+    stopCount: number;
+    byAlgorithm: Array<TripAlgorithmError>;
+};
+
+/**
+ * One algorithm's error over every scored prediction of a trip, all lead times together.
+ */
+export type TripAlgorithmError = {
+    algorithm: PredictionAlgorithm;
+    sampleCount: number;
+    meanAbsErrorSec?: number | null;
+    /**
+     * Actual minus predicted; positive means vehicles got there later than predicted.
+     */
+    meanErrorSec?: number | null;
+};
+
+export type TripPredictionReplay = {
+    tripId: string;
+    routeId: string;
+    directionId?: number | null;
+    tripHeadsign?: string | null;
+    serviceDate: string;
+    algorithms: Array<PredictionAlgorithm>;
+    /**
+     * Lead-time horizons with at least one scored prediction, shortest first.
+     */
+    horizonsSec: Array<number>;
+    runs: Array<TripPredictionRun>;
+};
+
+/**
+ * One vehicle's run of the trip.
+ */
+export type TripPredictionRun = {
+    vehicleId: string;
+    stops: Array<ReplayStop>;
+};
+
+export type ReplayStop = {
+    stopPathIndex: number;
+    stopId: string;
+    stopName?: string | null;
+    /**
+     * ISO-8601 instant; null for frequency-based and unscheduled trips.
+     */
+    scheduledArrival?: string | null;
+    /**
+     * ISO-8601 instant of the scored crossing; null when the stop has none.
+     */
+    actualArrival?: string | null;
+    predictions: Array<ReplayPrediction>;
+};
+
+/**
+ * The earliest scored prediction of one algorithm in one lead-time horizon.
+ */
+export type ReplayPrediction = {
+    algorithm: PredictionAlgorithm;
+    horizonSec: number;
+    /**
+     * ISO-8601 instant; null when the algorithm had no prediction for this snapshot.
+     */
+    predictedArrival?: string | null;
+    /**
+     * Actual minus predicted, in seconds.
+     */
+    errorSec?: number | null;
+    /**
+     * ISO-8601 instant the prediction was issued.
+     */
+    producedAt?: string | null;
+    /**
+     * Seconds from issuance to the actual arrival.
+     */
+    leadSec?: number | null;
 };
 
 /**
@@ -4890,6 +4981,14 @@ export type PredictionAccuracyData = {
     query?: {
         algorithm?: PredictionAlgorithm;
         sinceDays?: number;
+        /**
+         * First agency-local date (YYYY-MM-DD) of actual arrivals to score; requires endDate. Replaces sinceDays.
+         */
+        startDate?: string;
+        /**
+         * Last agency-local date (YYYY-MM-DD, inclusive) of actual arrivals to score; requires startDate.
+         */
+        endDate?: string;
         routeId?: string;
         directionId?: number;
         dayType?: PredictionDayType;
@@ -4929,6 +5028,88 @@ export type PredictionAccuracyResponses = {
 };
 
 export type PredictionAccuracyResponse = PredictionAccuracyResponses[keyof PredictionAccuracyResponses];
+
+export type TripPredictionAccuracyData = {
+    body?: never;
+    path: {
+        /**
+         * Feed code; a feed's real-time (AVL) side shares its code.
+         */
+        feedCode: string;
+    };
+    query: {
+        routeId: string;
+        /**
+         * Agency-local service date, YYYY-MM-DD.
+         */
+        serviceDate: string;
+        offset?: number;
+        limit?: number;
+    };
+    url: '/feeds/{feedCode}/avl/prediction-accuracy/trips';
+};
+
+export type TripPredictionAccuracyErrors = {
+    /**
+     * Invalid parameters or request body.
+     */
+    400: Problem;
+    /**
+     * Resource not found.
+     */
+    404: Problem;
+};
+
+export type TripPredictionAccuracyError = TripPredictionAccuracyErrors[keyof TripPredictionAccuracyErrors];
+
+export type TripPredictionAccuracyResponses = {
+    /**
+     * Successful response.
+     */
+    200: Array<TripPredictionAccuracy>;
+};
+
+export type TripPredictionAccuracyResponse = TripPredictionAccuracyResponses[keyof TripPredictionAccuracyResponses];
+
+export type TripPredictionReplayData = {
+    body?: never;
+    path: {
+        /**
+         * Feed code; a feed's real-time (AVL) side shares its code.
+         */
+        feedCode: string;
+        tripId: string;
+    };
+    query: {
+        /**
+         * Agency-local service date, YYYY-MM-DD.
+         */
+        serviceDate: string;
+    };
+    url: '/feeds/{feedCode}/avl/prediction-accuracy/trips/{tripId}';
+};
+
+export type TripPredictionReplayErrors = {
+    /**
+     * Invalid parameters or request body.
+     */
+    400: Problem;
+    /**
+     * Resource not found.
+     */
+    404: Problem;
+};
+
+export type TripPredictionReplayError = TripPredictionReplayErrors[keyof TripPredictionReplayErrors];
+
+export type TripPredictionReplayResponses = {
+    /**
+     * Successful response.
+     */
+    200: TripPredictionReplay;
+};
+
+export type TripPredictionReplayResponse = TripPredictionReplayResponses[keyof TripPredictionReplayResponses];
 
 export type StopPredictionsData = {
     body?: never;

@@ -1,5 +1,5 @@
 import { defineQueryOptions } from '@pinia/colada'
-import { Avl, type AvlFeed, AvlFeedCatalog, type AvlReport, type AvlReportCatalog, type AvlReportCoverage, type AvlReportPage, type Headway, optional, type PredictionAccuracySummary, type PredictionAlgorithm, type PredictionDayType, Predictions, type PredictionTimeBand, Reports, type RouteAdherenceSummary, type StopPassage, type StopPrediction, type TripAdherenceSummary, type Vehicle, type VehicleTrack, type VehicleTrail } from '~/api'
+import { Avl, type AvlFeed, AvlFeedCatalog, type AvlReport, type AvlReportCatalog, type AvlReportCoverage, type AvlReportPage, type Headway, optional, type PredictionAccuracySummary, type PredictionAlgorithm, type PredictionDayType, Predictions, type PredictionTimeBand, Reports, type RouteAdherenceSummary, type StopPassage, type StopPrediction, type TripAdherenceSummary, type TripPredictionAccuracy, type TripPredictionReplay, type Vehicle, type VehicleTrack, type VehicleTrail } from '~/api'
 import { fetchAllPages } from '~/utils/restPagination'
 import type { VehicleRow } from '~/types/vehicles'
 import { avlKeys } from '../keys/avl'
@@ -129,23 +129,46 @@ export const liveVehiclesQuery = defineQueryOptions((p: { feedCode: string }) =>
   },
 }))
 
-/** GET /feeds/{feedCode}/avl/prediction-accuracy — prediction accuracy aggregates (all pages). */
+/** GET /feeds/{feedCode}/avl/prediction-accuracy — prediction accuracy aggregates (all pages); a date range replaces sinceDays. */
 export const predictionAccuracyQuery = defineQueryOptions((p: {
-  avlFeedCode: string, algorithm?: PredictionAlgorithm, sinceDays?: number, routeId?: string, directionId?: number,
-  dayType?: PredictionDayType, timeBand?: PredictionTimeBand
+  avlFeedCode: string, algorithm?: PredictionAlgorithm, sinceDays?: number, startDate?: string, endDate?: string,
+  routeId?: string, directionId?: number, dayType?: PredictionDayType, timeBand?: PredictionTimeBand
 }) => ({
   key: avlKeys.resource(p.avlFeedCode, 'prediction-accuracy', {
-    algorithm: p.algorithm, sinceDays: p.sinceDays, routeId: p.routeId, directionId: p.directionId, dayType: p.dayType, timeBand: p.timeBand,
+    algorithm: p.algorithm, sinceDays: p.sinceDays, startDate: p.startDate, endDate: p.endDate,
+    routeId: p.routeId, directionId: p.directionId, dayType: p.dayType, timeBand: p.timeBand,
   }),
   query: ({ signal }): Promise<PredictionAccuracySummary[]> =>
     fetchAllPages((offset, limit) => Predictions.predictionAccuracy({
       path: { feedCode: p.avlFeedCode },
       query: {
-        algorithm: p.algorithm, sinceDays: p.sinceDays, routeId: p.routeId, directionId: p.directionId,
-        dayType: p.dayType, timeBand: p.timeBand, offset, limit,
+        algorithm: p.algorithm, sinceDays: p.sinceDays, startDate: p.startDate, endDate: p.endDate,
+        routeId: p.routeId, directionId: p.directionId, dayType: p.dayType, timeBand: p.timeBand, offset, limit,
       },
       signal,
     })),
+}))
+
+/** GET /feeds/{feedCode}/avl/prediction-accuracy/trips — a route's scored trips on a service date (all pages). */
+export const tripPredictionAccuracyQuery = defineQueryOptions((p: { avlFeedCode: string, routeId: string, serviceDate: string }) => ({
+  key: avlKeys.resource(p.avlFeedCode, 'trip-prediction-accuracy', { routeId: p.routeId, serviceDate: p.serviceDate }),
+  query: ({ signal }): Promise<TripPredictionAccuracy[]> =>
+    fetchAllPages((offset, limit) => Predictions.tripPredictionAccuracy({
+      path: { feedCode: p.avlFeedCode },
+      query: { routeId: p.routeId, serviceDate: p.serviceDate, offset, limit },
+      signal,
+    })),
+}))
+
+/** GET /feeds/{feedCode}/avl/prediction-accuracy/trips/{tripId} — every algorithm's predictions per stop of a past trip. */
+export const tripPredictionReplayQuery = defineQueryOptions((p: { avlFeedCode: string, tripId: string, serviceDate: string }) => ({
+  key: avlKeys.resource(p.avlFeedCode, 'trip-prediction-replay', { tripId: p.tripId, serviceDate: p.serviceDate }),
+  query: async ({ signal }): Promise<TripPredictionReplay> =>
+    (await Predictions.tripPredictionReplay({
+      path: { feedCode: p.avlFeedCode, tripId: p.tripId },
+      query: { serviceDate: p.serviceDate },
+      signal,
+    })).data,
 }))
 
 /** GET /feeds/{feedCode}/avl/routes/{routeId}/adherence — a route's stop passages in a date range (all pages). */

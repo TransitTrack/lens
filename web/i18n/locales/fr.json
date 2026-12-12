@@ -61,6 +61,8 @@
     "preparingDataset": "Préparation du premier jeu de données. La navigation sera débloquée lorsqu'il sera prêt.",
     "loadingFeedStatus": "Chargement de l'état du flux…",
     "blockAdherenceSummary": "Synthèse de ponctualité par bloc",
+    "predictionAccuracy": "Précision des prédictions",
+    "predictionReplay": "Rejeu des prédictions",
     "adherenceByBlock": "Ponctualité par bloc",
     "gtfsRt": "Flux GTFS-RT"
   },
@@ -842,7 +844,8 @@
     "noRealtime": {
       "adherence": "le suivi du respect de l'horaire",
       "avl": "le reporting AVL",
-      "headway": "le suivi des intervalles"
+      "headway": "le suivi des intervalles",
+      "accuracy": "les rapports de précision des prédictions"
     },
     "col": {
       "serviceDate": "Date de service",
@@ -1028,6 +1031,76 @@
       "missing": "Le bloc {id} n’a pas de données sur cette période.",
       "empty": "Aucune donnée de ponctualité pour ce bloc sur cette période.",
       "all": "Tous les blocs"
+    },
+    "accuracy": {
+      "title": "Précision des prédictions",
+      "description": "Comparez la proximité de chaque méthode de prédiction avec les arrivées réelles, côte à côte et selon l'anticipation.",
+      "route": "Ligne",
+      "allRoutes": "Toutes les lignes",
+      "direction": "Sens",
+      "anyDirection": "Les deux sens",
+      "directionN": "Sens {n}",
+      "day": "Jour",
+      "anyDay": "Tous les jours",
+      "dayType": {
+        "WEEKDAY": "Jours ouvrés",
+        "SATURDAY": "Samedis",
+        "SUNDAY": "Dimanches"
+      },
+      "time": "Période",
+      "anyTime": "Toute la journée",
+      "timeBand": {
+        "NIGHT": "Nuit",
+        "MORNING_PEAK": "Pointe du matin",
+        "MIDDAY": "Mi-journée",
+        "AFTERNOON_PEAK": "Pointe de l'après-midi",
+        "EVENING": "Soirée"
+      },
+      "retention": "Les erreurs de prédiction sont conservées {days} jours ; les dates antérieures n'ont pas de données.",
+      "error": "Précision des prédictions indisponible",
+      "empty": "Aucune prédiction évaluée pour ces filtres.",
+      "best": "La plus précise",
+      "mae": "Erreur absolue moyenne",
+      "maeHint": "L'écart moyen entre l'arrivée prédite et l'arrivée réelle. Plus bas, c'est mieux.",
+      "bias": "Biais",
+      "biasLate": "Les bus sont arrivés {value} plus tard que prévu",
+      "biasEarly": "Les bus sont arrivés {value} plus tôt que prévu",
+      "biasNone": "Aucun biais systématique",
+      "p90": "90 % sous",
+      "p95": "95 % sous",
+      "coverage": "Couverture",
+      "confidence": "Dans son intervalle de confiance",
+      "paired": "{paired} sur {eligible} prédictions comparées à égalité",
+      "byHorizon": "Erreur selon l'anticipation",
+      "byHorizonHint": "Erreur absolue moyenne des prédictions faites au plus ce délai avant l'arrivée.",
+      "lead": "≤ {m} min",
+      "leadColumn": "Anticipation",
+      "samples": "({n})",
+      "replayLink": "Rejouer une course"
+    },
+    "replay": {
+      "title": "Rejeu des prédictions",
+      "description": "Rejouez une course passée arrêt par arrêt : ce que chaque méthode prédisait avant l'arrivée du bus, à côté de l'heure réelle.",
+      "serviceDate": "Date de service",
+      "chooseRoute": "Choisir une ligne",
+      "pickRoute": "Choisissez une ligne pour voir ses courses avec des prédictions évaluées ce jour-là.",
+      "noTrips": "Aucune course de cette ligne n'a de prédiction évaluée ce jour-là. Les erreurs de prédiction sont conservées 30 jours.",
+      "tripsHint": "Erreur absolue moyenne sur toutes les anticipations ; la méthode la plus précise de chaque course est mise en avant. Ouvrez une course pour la rejouer.",
+      "start": "Départ",
+      "tripColumn": "Course",
+      "vehicles": "Véhicules",
+      "stopsScored": "Arrêts évalués",
+      "trip": "Course {trip}",
+      "backToTrips": "Retour aux courses",
+      "vehicle": "Véhicule {vehicle}",
+      "predictedAhead": "Prédit à",
+      "unavailable": "Rejeu indisponible",
+      "howToRead": "L'arrivée prédite par chaque méthode {lead} avant que le bus n'atteigne l'arrêt, et son écart (réel moins prédit).",
+      "tripMae": "erreur moyenne {value} · {n} arrêts",
+      "stop": "Arrêt",
+      "scheduled": "Prévu",
+      "actual": "Réel",
+      "errorLegend": "+ le bus est arrivé plus tard que prévu, − plus tôt. Vert sous 1 min, orange sous 3 min, rouge au-delà ; la méthode la plus proche à chaque arrêt est surlignée."
     }
   },
   "drafts": {

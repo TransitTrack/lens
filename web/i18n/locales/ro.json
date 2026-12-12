@@ -61,6 +61,8 @@
     "preparingDataset": "Se pregătește primul set de date. Navigarea se va debloca când este gata.",
     "loadingFeedStatus": "Se încarcă starea fluxului…",
     "blockAdherenceSummary": "Sumar aderență pe blocuri",
+    "predictionAccuracy": "Acuratețea predicțiilor",
+    "predictionReplay": "Reluarea predicțiilor",
     "adherenceByBlock": "Aderență pe bloc",
     "gtfsRt": "Fluxuri GTFS-RT"
   },
@@ -842,7 +844,8 @@
     "noRealtime": {
       "adherence": "rapoartele de punctualitate",
       "avl": "rapoartele AVL",
-      "headway": "analiza intervalelor de succesiune"
+      "headway": "analiza intervalelor de succesiune",
+      "accuracy": "rapoartele de acuratețe a predicțiilor"
     },
     "col": {
       "serviceDate": "Data serviciului",
@@ -1028,6 +1031,76 @@
       "missing": "Blocul {id} nu are date în acest interval.",
       "empty": "Nu există date de aderență pentru acest bloc în acest interval.",
       "all": "Toate blocurile"
+    },
+    "accuracy": {
+      "title": "Acuratețea predicțiilor",
+      "description": "Compară cât de aproape au fost metodele de predicție de sosirile reale, una lângă alta și în funcție de cât de devreme au prezis.",
+      "route": "Linie",
+      "allRoutes": "Toate liniile",
+      "direction": "Sens",
+      "anyDirection": "Ambele sensuri",
+      "directionN": "Sensul {n}",
+      "day": "Zi",
+      "anyDay": "Orice zi",
+      "dayType": {
+        "WEEKDAY": "Zile lucrătoare",
+        "SATURDAY": "Sâmbăta",
+        "SUNDAY": "Duminica"
+      },
+      "time": "Interval orar",
+      "anyTime": "Toată ziua",
+      "timeBand": {
+        "NIGHT": "Noaptea",
+        "MORNING_PEAK": "Vârful de dimineață",
+        "MIDDAY": "Prânz",
+        "AFTERNOON_PEAK": "Vârful de după-amiază",
+        "EVENING": "Seara"
+      },
+      "retention": "Erorile predicțiilor se păstrează {days} de zile; pentru datele mai vechi nu există date.",
+      "error": "Acuratețea predicțiilor nu este disponibilă",
+      "empty": "Nu există predicții evaluate pentru aceste filtre.",
+      "best": "Cea mai precisă",
+      "mae": "Eroare absolută medie",
+      "maeHint": "Cu cât a greșit, în medie, ora de sosire prezisă. Mai mic e mai bine.",
+      "bias": "Abatere sistematică",
+      "biasLate": "Autobuzele au sosit cu {value} mai târziu decât s-a prezis",
+      "biasEarly": "Autobuzele au sosit cu {value} mai devreme decât s-a prezis",
+      "biasNone": "Fără abatere sistematică",
+      "p90": "90% sub",
+      "p95": "95% sub",
+      "coverage": "Acoperire",
+      "confidence": "În intervalul de încredere",
+      "paired": "{paired} din {eligible} predicții comparate în aceleași condiții",
+      "byHorizon": "Eroarea după anticipare",
+      "byHorizonHint": "Eroarea absolută medie a predicțiilor făcute cu cel mult atât timp înainte de sosire.",
+      "lead": "≤ {m} min",
+      "leadColumn": "Anticipare",
+      "samples": "({n})",
+      "replayLink": "Reia o cursă"
+    },
+    "replay": {
+      "title": "Reluarea predicțiilor",
+      "description": "Reia o cursă din trecut stație cu stație: ce a prezis fiecare metodă înainte să sosească autobuzul, lângă ora la care a sosit de fapt.",
+      "serviceDate": "Data serviciului",
+      "chooseRoute": "Alege o linie",
+      "pickRoute": "Alege o linie ca să vezi cursele ei cu predicții evaluate în această zi.",
+      "noTrips": "Nicio cursă a acestei linii nu are predicții evaluate în această zi. Erorile predicțiilor se păstrează 30 de zile.",
+      "tripsHint": "Eroarea absolută medie pe toate anticipările; metoda cea mai precisă a fiecărei curse e evidențiată. Deschide o cursă ca s-o reiei.",
+      "start": "Plecare",
+      "tripColumn": "Cursă",
+      "vehicles": "Vehicule",
+      "stopsScored": "Stații evaluate",
+      "trip": "Cursa {trip}",
+      "backToTrips": "Înapoi la curse",
+      "vehicle": "Vehiculul {vehicle}",
+      "predictedAhead": "Prezis cu",
+      "unavailable": "Reluarea nu este disponibilă",
+      "howToRead": "Sosirea prezisă de fiecare metodă cu {lead} înainte ca autobuzul să ajungă în stație și cu cât a greșit (real minus prezis).",
+      "tripMae": "eroare medie {value} · {n} stații",
+      "stop": "Stație",
+      "scheduled": "Planificat",
+      "actual": "Real",
+      "errorLegend": "+ autobuzul a venit mai târziu decât s-a prezis, − mai devreme. Verde sub 1 min, galben sub 3 min, roșu peste; metoda cea mai apropiată din fiecare stație e evidențiată."
     }
   },
   "drafts": {
