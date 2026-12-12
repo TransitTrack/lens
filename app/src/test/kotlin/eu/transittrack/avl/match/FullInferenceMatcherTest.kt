@@ -5,13 +5,18 @@ import java.time.LocalDate
 import kotlin.test.Test
 
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.isEqualTo
 import assertk.assertions.isInstanceOf
 import assertk.assertions.isNotEqualTo
 import assertk.assertions.isNull
 import assertk.assertions.isTrue
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
@@ -152,6 +157,16 @@ class FullInferenceMatcherTest(
             .atTime(8, 5)
             .atZone(factory.open(avlFeed)!!.zone)
             .toInstant()
+
+    @Test
+    fun `recent same trip state bounds forward progress while old or different states do not`() {
+        val now = ts0805()
+        val previous = prevOnTrip(123L, 1_000.0, reportTs = now.minusSeconds(30))
+        assertThat(maxReachableAlong(previous, 123L, now, props.match))
+            .isEqualTo(1_000.0 + props.match.progressToleranceM + 30 * props.match.maxProgressSpeedMps)
+        assertThat(maxReachableAlong(previous, 456L, now, props.match)).isNull()
+        assertThat(maxReachableAlong(previous, 123L, now.plusSeconds(601), props.match)).isNull()
+    }
 
     @Test
     fun `on-shape T1 midpoint with no prev matches T1`() {
@@ -555,22 +570,154 @@ class FullInferenceMatcherTest(
     }
 
     @Test
-    fun `vehicle clearly closer to schedule takes over a held trip`() {
+    fun `one better observation cannot immediately take over a held trip`() {
         val (ctx, t1, r) = t1MidpointAt0805()
 
         // About 600 s early against a holder 1800 s late: 600 + 300 <= 1800.
-        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 1_800)).tripRowId()).isEqualTo(t1.id)
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 1_800)).tripRowId()).isNotEqualTo(t1.id)
         // Control: a holder only 800 s late is within the margin (600 + 300 > 800) and keeps the trip.
         assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 800)).tripRowId()).isNotEqualTo(t1.id)
     }
 
     @Test
-    fun `holder without adherence cannot block a challenger with adherence`() {
+    fun `holder without adherence still requires takeover confirmation`() {
         val (ctx, t1, r) = t1MidpointAt0805()
 
-        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = null)).tripRowId()).isEqualTo(t1.id)
+        assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = null)).tripRowId()).isNotEqualTo(t1.id)
         // Control: the same holder with adherence does block.
         assertThat(matcher.match(r, prev = null, ctx, claimsOn(t1.id!!, adh = 0)).tripRowId()).isNotEqualTo(t1.id)
+    }
+
+    @Test
+    fun `takeover requires distinct consecutive observations`() {
+        val (ctx, t1, first) = t1MidpointAt0805()
+        val candidate = matcherWith(props.match)
+        val claims = claimsOn(t1.id!!, adh = 1_800)
+
+        fun observation(seconds: Long) = report(first.lat, first.lon, first.ts.plusSeconds(seconds))
+        assertThat(candidate.match(observation(0), null, ctx, claims).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(0), null, ctx, claims).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(30), null, ctx, claims).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(60), null, ctx, claims).tripRowId()).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `takeover evidence expires after a reporting gap`() {
+        val (ctx, t1, first) = t1MidpointAt0805()
+        val candidate = matcherWith(props.match)
+
+        fun observation(seconds: Long) = report(first.lat, first.lon, first.ts.plusSeconds(seconds))
+
+        fun claim(seconds: Long) = claimsOn(t1.id!!, adh = 1_800, ts = first.ts.plusSeconds(seconds))
+        assertThat(candidate.match(observation(0), null, ctx, claim(0)).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(30), null, ctx, claim(30)).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(240), null, ctx, claim(240)).tripRowId()).isNotEqualTo(t1.id)
+    }
+
+    @Test
+    fun `pending takeover logs the report candidate and holder`() {
+        val (ctx, t1, first) = t1MidpointAt0805()
+        val candidate = matcherWith(props.match)
+        val logger = LoggerFactory.getLogger(FullInferenceMatcher::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            candidate.match(first, null, ctx, claimsOn(t1.id!!, adh = 1_800))
+            val message = appender.list.first { it.formattedMessage.contains("rejected=takeover_pending") }.formattedMessage
+            assertThat(message).contains("vehicle=v")
+            assertThat(message).contains("trip=T1")
+            assertThat(message).contains("holder=other")
+            assertThat(message).contains("report=1")
+        } finally {
+            logger.detachAppender(appender)
+            appender.stop()
+        }
+    }
+
+    @Test
+    fun `switch to a different trip requires consecutive observations`() {
+        val (ctx, t1, first) = t1MidpointAt0805()
+        val candidate = matcherWith(props.match)
+        val other = trips.findByTripId(ctx.revisionId, "T3")!!
+        val prev = prevOnTrip(other.id!!, 0.0, reportTs = first.ts.minusSeconds(30))
+
+        fun observation(seconds: Long) = report(first.lat, first.lon, first.ts.plusSeconds(seconds))
+        assertThat(candidate.match(observation(0), prev, ctx).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(30), prev, ctx).tripRowId()).isNotEqualTo(t1.id)
+        assertThat(candidate.match(observation(60), prev, ctx).tripRowId()).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `handing over to the next trip of the block needs no switch confirmation`() {
+        val ctx = factory.open(avlFeed)!!
+        val t1 = ctx.trip(trips.findByTripId(ctx.revisionId, "T1")!!.id!!)!!
+        val t4 = ctx.trip(trips.findByTripId(ctx.revisionId, "T4")!!.id!!)!!
+        val t1Geom = ctx.patternGeometry(t1.tripPatternId!!)!!
+        val leaving = ctx.patternGeometry(t4.tripPatternId!!)!!.line.pointAt(10.0)
+        val now = at(8, 41)
+        // T1 (block B1) ended at S4 at 08:30; the vehicle that ran it now leaves S4 on T4, B1's next trip.
+        val prev = prevOnTrip(t1.id!!, t1Geom.line.lengthM, reportTs = now.minusSeconds(30))
+
+        val outcome = matcherWith(props.match).match(report(leaving.lat, leaving.lon, now), prev, ctx)
+
+        assertThat(outcome.tripRowId()).isEqualTo(t4.id)
+    }
+
+    /**
+     * T1, held by "other" running 1800 s late, plus "A1": a copy of T1 on route RB whose schedule
+     * runs 500 s later, so a vehicle at T1's midpoint at 08:05 is about 600 s early for T1 and about
+     * 1100 s early for A1. Scored on schedule alone, T1 beats A1 by more than the hysteresis.
+     */
+    private fun heldTripOutscoringIncumbent(): Triple<MatchContext, Trip, Trip> {
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val a1 = t1.copy(id = 999_002L, tripId = "A1", routeId = "RB", blockId = null)
+        val ctx =
+            object : MatchContext by base {
+                override fun trip(tripRowId: Long) = if (tripRowId == a1.id) a1 else base.trip(tripRowId)
+
+                override fun scheduleOf(tripRowId: Long) =
+                    if (tripRowId == a1.id) {
+                        base.scheduleOf(t1.id!!).map { sp ->
+                            sp.copy(arrivalSec = sp.arrivalSec?.plus(500), departureSec = sp.departureSec?.plus(500))
+                        }
+                    } else {
+                        base.scheduleOf(tripRowId)
+                    }
+
+                override fun blockTripOf(tripRowId: Long) = if (tripRowId == a1.id) null else base.blockTripOf(tripRowId)
+
+                override fun candidateTrips(serviceIds: Set<String>) = listOf(t1, a1)
+
+                override fun candidateTripsForRoute(
+                    routeId: String,
+                    serviceIds: Set<String>,
+                ) = listOf(t1, a1).filter { it.routeId == routeId }
+            }
+        return Triple(ctx, t1, a1)
+    }
+
+    @Test
+    fun `vehicle keeps its incumbent trip while a switch onto a held trip is confirmed`() {
+        val (ctx, t1, a1) = heldTripOutscoringIncumbent()
+        val match = props.match
+            .copy(scoreWeights = AvlProperties.ScoreWeights(deviation = 0.2, heading = 0.0, schedule = 0.8, continuity = 0.0))
+        val candidate = FullInferenceMatcher(spatial, MatchScorer(props.copy(match = match)), props.copy(match = match))
+        val geom = ctx.patternGeometry(t1.tripPatternId!!)!!
+        val p = geom.line.pointAt(0.5 * geom.line.lengthM)
+        val start = ts0805()
+        var prev = prevOnTrip(a1.id!!, 0.5 * geom.line.lengthM, reportTs = start.minusSeconds(30))
+
+        val assigned =
+            listOf(0L, 30L, 60L).map { seconds ->
+                val at = start.plusSeconds(seconds)
+                val outcome = candidate.match(report(p.lat, p.lon, at), prev, ctx, claimsOn(t1.id!!, adh = 1_800, ts = at))
+                prev = stateAfter("v", at, outcome)
+                outcome.tripRowId()
+            }
+
+        // Switch and takeover are counted on the same reports: no report leaves the vehicle unmatched.
+        assertThat(assigned).isEqualTo(listOf(a1.id, a1.id, t1.id))
     }
 
     @Test

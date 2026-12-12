@@ -310,8 +310,8 @@ class AvlMatchProcessorTest(
 
     /**
      * T1 runs S1 08:00, S2 08:10, S3 08:20, S4 08:30. `bus-stray` claims T1 at S3 twelve minutes
-     * early, then `bus-real` reports at S2 a minute early and takes it over (60 + 300 <= 720). Each
-     * report is its own batch, so every claim comes from `vehicle_state`, not from within a batch.
+     * early, then `bus-real` reports repeatedly at S2 a minute early and takes it over after three
+     * observations. Each report is its own batch, so every claim comes from `vehicle_state`.
      */
     private fun strayThenRealOnT1(): Long {
         val (trip, geom) = t1Geom()
@@ -323,6 +323,12 @@ class AvlMatchProcessorTest(
         assertThat(stray.scheduleAdherenceSec!!.toDouble()).isCloseTo(-720.0, 30.0)
 
         insertReport("bus-real", stopPoint(geom, 1), ts(8, 9))
+        processor.processBatch()
+        assertThat(stateOf("bus-real").matched).isFalse()
+        insertReport("bus-real", stopPoint(geom, 1), ts(8, 9).plusSeconds(10))
+        processor.processBatch()
+        assertThat(stateOf("bus-real").matched).isFalse()
+        insertReport("bus-real", stopPoint(geom, 1), ts(8, 9).plusSeconds(20))
         processor.processBatch()
         val real = stateOf("bus-real")
         assertThat(real.matched).isTrue()

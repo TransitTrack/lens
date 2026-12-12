@@ -44,6 +44,19 @@ class SpatialMatcherTest {
         assertThat(matcher.match(geom, Point(0.005, 0.0), minAlongM = along0 + 10.0)).isNotNull()
     }
 
+    @Test
+    fun `bounded projection selects reachable branch of a looping route`() {
+        val loop = Line.of(Point(0.0, 0.0), Point(0.01, 0.0), Point(0.01, 0.01), Point(0.005, 0.00005))
+        val loopGeom =
+            PatternGeometry(loop, doubleArrayOf(0.0, loop.cumulative[1], loop.cumulative[2]), booleanArrayOf(false, false, false))
+        val point = Point(0.005, 0.00005)
+        val unconstrained = matcher.match(loopGeom, point, null)!!
+        val bounded = matcher.match(loopGeom, point, 500.0, 800.0)!!
+        assertThat(unconstrained.distanceAlongTripM > 3_000.0).isEqualTo(true)
+        assertThat(bounded.distanceAlongTripM).isBetween(500.0, 800.0)
+        assertThat(bounded.deviationM < 10.0).isEqualTo(true)
+    }
+
     // Three stop paths: the first stop (0.0, 0.0), a mid-pattern stop (0.01, 0.0) and the terminus (0.02, 0.0).
     private fun threeStops(vararg layover: Boolean) = PatternGeometry(line, doubleArrayOf(0.0, 0.0, line.cumulative[1]), layover)
 

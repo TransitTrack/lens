@@ -1,7 +1,9 @@
 package eu.transittrack.avl.match
 
+import java.time.Duration
 import kotlin.math.abs
 
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
 import eu.transittrack.avl.AvlProperties
@@ -20,12 +22,19 @@ import eu.transittrack.gtfs.model.Trip
  *
  * A scheduled trip another vehicle holds (see [TripClaims]) is offered only to a vehicle clearly
  * closer to its schedule (`match.takeoverMarginSec`), so vehicles don't pile up on one trip.
+ *
+ * Moving a vehicle off a trip it can still be running (`match.switchConfirmations`) or onto a trip
+ * another vehicle holds (`match.takeoverConfirmations`) takes that many consecutive observations;
+ * both are counted on the same reports, and while either is pending the vehicle stays on its
+ * incumbent trip when that is still eligible. Handing over to the next trip of the block, or off a
+ * trip the vehicle has finished, is not a switch to confirm.
  */
 @Component
 class FullInferenceMatcher(
     private val spatial: SpatialMatcher,
     private val scorer: MatchScorer,
     props: AvlProperties,
+    private val confirmations: MatchConfirmations = MatchConfirmations(),
 ) : VehicleMatcher {
     private companion object {
         /** GPS noise can project a vehicle standing at the first stop a few metres past it. */
@@ -42,6 +51,7 @@ class FullInferenceMatcher(
     }
 
     private val cfg = props.match
+    private val log = LoggerFactory.getLogger(javaClass)
     override val mode = AvlAssignmentMode.FULL_INFERENCE
 
     override fun match(
@@ -52,10 +62,25 @@ class FullInferenceMatcher(
     ): MatchOutcome {
         val point = Point(report.lat, report.lon)
 
+        fun rejected(
+            trip: Trip,
+            reason: String,
+        ) {
+            log.debug(
+                "avl decision feed={} vehicle={} report={} trip={} rejected={}",
+                report.feedCode, report.vehicleId, report.id, trip.tripId, reason,
+            )
+        }
+
         // 1. service date: descriptor startDate wins; else report ts local date (no trip yet).
         val serviceDate = report.descStartDate ?: report.ts.atZone(ctx.zone).toLocalDate()
         val serviceIds = ctx.activeServiceIds(serviceDate)
-        if (serviceIds.isEmpty()) return MatchOutcome.Failed
+        if (serviceIds.isEmpty()) {
+            log.debug("avl decision feed={} vehicle={} report={} rejected=no_active_service", report.feedCode, report.vehicleId, report.id)
+            confirmations.clear(report, "takeover")
+            confirmations.clear(report, "switch")
+            return MatchOutcome.Failed
+        }
         val actualServiceSec = TemporalMatcher.toServiceSeconds(report.ts, ctx.zone, serviceDate)
 
         // 2. candidate trips: derived, active service (on the descriptor's route, when it names one),
@@ -73,7 +98,12 @@ class FullInferenceMatcher(
                     actualServiceSec in (start - cfg.candidateLeadSec)..(end + cfg.candidateTimeSlackSec) &&
                         ctx.patternExtentWithin(pid, point, cfg.maxDeviationM)
                 }
-        if (candidates.isEmpty()) return MatchOutcome.Failed
+        if (candidates.isEmpty()) {
+            log.debug("avl decision feed={} vehicle={} report={} rejected=no_candidates", report.feedCode, report.vehicleId, report.id)
+            confirmations.clear(report, "takeover")
+            confirmations.clear(report, "switch")
+            return MatchOutcome.Failed
+        }
 
         // 3. spatial + temporal + score each candidate
         data class Scored(
@@ -82,20 +112,31 @@ class FullInferenceMatcher(
             val sm: SpatialMatch,
             val adherence: Int?,
             val score: Double,
+            val holder: TripClaim?,
         )
 
-        val continuityOf = continuityFrom(prev, ctx)
+        val nextBlockTripId = nextBlockTripOf(prev, ctx)
+        val continuityOf = continuityFrom(prev, ctx, nextBlockTripId)
+        var prevFinished = false
         val scored =
             candidates.mapNotNull { t ->
                 val geom = ctx.patternGeometry(t.tripPatternId!!) ?: return@mapNotNull null
                 val minAlong = prev?.takeIf { it.tripRowId == t.id }?.distanceAlongTripM
 
                 // spatial matching
-                val sm = spatial.match(geom, point, minAlong) ?: return@mapNotNull null
+                val sm = spatial.match(geom, point, minAlong, maxReachableAlong(prev, t.id, report.ts, cfg))
+                    ?: return@mapNotNull null.also { rejected(t, "spatial") }
 
                 val schedule = ctx.scheduleOf(t.id!!)
-                if (missedDeparture(t, geom, sm, schedule, actualServiceSec)) return@mapNotNull null
-                if (finishedTrip(t, geom, sm, prev, actualServiceSec)) return@mapNotNull null
+                if (missedDeparture(t, geom, sm, schedule, actualServiceSec)) {
+                    rejected(t, "missed_departure")
+                    return@mapNotNull null
+                }
+                if (finishedTrip(t, geom, sm, prev, actualServiceSec)) {
+                    if (t.id == prev?.tripRowId) prevFinished = true
+                    rejected(t, "finished_trip")
+                    return@mapNotNull null
+                }
 
                 // temporal matching
                 val raw =
@@ -107,25 +148,121 @@ class FullInferenceMatcher(
                         t.noSchedule == true,
                         geom.line.lengthM,
                     )
-                if (implausible(t, raw)) return@mapNotNull null
+                if (implausible(t, raw)) return@mapNotNull null.also { rejected(t, "schedule_bounds") }
                 val adherence = raw?.takeIf { abs(it) <= TemporalMatcher.MAX_ABS_ADHERENCE_SEC }
-                if (heldByAnother(t, adherence, report, claims)) return@mapNotNull null
+                val holder = if (t.noSchedule == true || t.frequencyBased == true) {
+                    null
+                } else {
+                    claims.holderOf(t.id!!, report.vehicleId, report.ts)
+                }
+                if (holder != null && !takesOver(adherence, holder.scheduleAdherenceSec)) {
+                    log.debug(
+                        "avl claim feed={} vehicle={} report={} at={} trip={} holder={} candidate_adherence={} holder_adherence={} margin={}",
+                        report.feedCode, report.vehicleId, report.id, report.ts, t.tripId, holder.vehicleId,
+                        adherence, holder.scheduleAdherenceSec, cfg.takeoverMarginSec,
+                    )
+                    return@mapNotNull null
+                }
                 val continuity = continuityOf(t)
-
-                Scored(t, geom, sm, adherence, scorer.score(sm.deviationM, report.bearing, sm.heading, adherence, continuity))
+                val score = scorer.score(sm.deviationM, report.bearing, sm.heading, adherence, continuity)
+                log.debug(
+                    "avl candidate feed={} vehicle={} report={} trip={} score={} deviation={} adherence={} continuity={} holder={}",
+                    report.feedCode, report.vehicleId, report.id, t.tripId, score, sm.deviationM, adherence, continuity, holder?.vehicleId,
+                )
+                Scored(t, geom, sm, adherence, score, holder)
             }
 
-        if (scored.isEmpty()) return MatchOutcome.Failed
+        if (scored.isEmpty()) {
+            log.debug(
+                "avl decision feed={} vehicle={} report={} at={} rejected=no_eligible_candidates",
+                report.feedCode, report.vehicleId, report.id, report.ts,
+            )
+            confirmations.clear(report, "takeover")
+            confirmations.clear(report, "switch")
+            return MatchOutcome.Failed
+        }
 
         // 4. pick best; re-assignment hysteresis
+        val incumbent = prev?.tripRowId?.let { id -> scored.firstOrNull { it.trip.id == id } }
         val best = scored.maxBy { it.score }
-        val chosen =
-            if (prev?.tripRowId != null && best.trip.id != prev.tripRowId) {
-                val incumbent = scored.firstOrNull { it.trip.id == prev.tripRowId }
-                if (incumbent != null && best.score < incumbent.score + cfg.reassignHysteresis) incumbent else best
-            } else {
-                best
+        val proposed =
+            if (incumbent != null && best !== incumbent && best.score < incumbent.score + cfg.reassignHysteresis) incumbent else best
+        var chosen = proposed
+
+        fun confirmed(
+            kind: String,
+            candidate: Scored,
+            holder: String?,
+            required: Int,
+        ): Boolean {
+            val count = confirmations.observe(
+                report, kind, candidate.trip.id!!, holder, candidate.sm.distanceAlongTripM,
+                required.coerceAtLeast(1), cfg.confirmationMaxGapSec, cfg.progressToleranceM, cfg.maxProgressSpeedMps,
+            )
+            log.debug(
+                "avl decision feed={} vehicle={} report={} trip={} transition={} holder={} confirmations={}/{}",
+                report.feedCode, report.vehicleId, report.id, candidate.trip.tripId, kind, holder, count, required,
+            )
+            return count >= required.coerceAtLeast(1)
+        }
+
+        // 5. confirmations. A switch away from a trip the vehicle can no longer be running (finished,
+        //    or handed over to the next trip of its block) is an ordinary handoff, not a switch.
+        val isSwitch = prev?.tripRowId != null &&
+            proposed.trip.id != prev.tripRowId &&
+            Duration.between(prev.reportTs, report.ts).seconds in 0..cfg.claimMaxAgeSec.toLong()
+        val handoff = isSwitch && incumbent == null && (prevFinished || proposed.trip.id == nextBlockTripId)
+        val switchPending = if (isSwitch && !handoff) {
+            !confirmed("switch", proposed, prev!!.tripRowId.toString(), cfg.switchConfirmations)
+        } else {
+            confirmations.clear(report, "switch")
+            false
+        }
+        // Counted on the proposed trip, alongside a pending switch, so the two don't run one after the other.
+        val takeoverPending = if (proposed.holder != null) {
+            !confirmed("takeover", proposed, proposed.holder.vehicleId, cfg.takeoverConfirmations)
+        } else {
+            confirmations.clear(report, "takeover")
+            false
+        }
+
+        if (switchPending || takeoverPending) {
+            val reason = if (takeoverPending) "takeover_pending" else "switch_pending"
+            if (incumbent == null || incumbent === proposed || incumbent.holder != null) {
+                log.info(
+                    "avl decision feed={} vehicle={} report={} at={} trip={} holder={} rejected={}",
+                    report.feedCode, report.vehicleId, report.id, report.ts, proposed.trip.tripId, proposed.holder?.vehicleId, reason,
+                )
+                return MatchOutcome.Failed
             }
+            log.info(
+                "avl decision feed={} vehicle={} report={} at={} proposed={} holder={} kept={} reason={}",
+                report.feedCode, report.vehicleId, report.id, report.ts, proposed.trip.tripId, proposed.holder?.vehicleId,
+                incumbent.trip.tripId, reason,
+            )
+            chosen = incumbent
+        }
+
+        if (chosen.trip.id != prev?.tripRowId || chosen.holder != null) {
+            val reason = if (chosen.holder != null) {
+                "confirmed_takeover"
+            } else if (handoff) {
+                "handoff"
+            } else if (isSwitch) {
+                "confirmed_switch"
+            } else {
+                "assignment"
+            }
+            log.info(
+                "avl decision feed={} vehicle={} report={} at={} previous={} trip={} trip_row={} holder={} score={} reason={}",
+                report.feedCode, report.vehicleId, report.id, report.ts, prev?.tripRowId, chosen.trip.tripId, chosen.trip.id,
+                chosen.holder?.vehicleId, chosen.score, reason,
+            )
+        }
+        log.debug(
+            "avl decision feed={} vehicle={} report={} at={} chosen={} score={}",
+            report.feedCode, report.vehicleId, report.id, report.ts, chosen.trip.tripId, chosen.score,
+        )
 
         return toMatched(chosen.trip, chosen.geom, chosen.sm, chosen.adherence, chosen.score, ctx)
     }
@@ -164,22 +301,6 @@ class FullInferenceMatcher(
     ): Boolean {
         if (t.noSchedule == true || t.frequencyBased == true || raw == null) return false
         return raw < -cfg.maxEarlySec || raw > cfg.maxLateSec
-    }
-
-    /**
-     * Whether another vehicle holds [t] (see [TripClaims.holderOf]) and the reporting vehicle, at
-     * [adherence], doesn't [takesOver] from it. Frequency-based and unscheduled trips have no
-     * clock-time schedule to compare closeness against, so they are never held.
-     */
-    private fun heldByAnother(
-        t: Trip,
-        adherence: Int?,
-        report: AvlReportView,
-        claims: TripClaims,
-    ): Boolean {
-        if (t.noSchedule == true || t.frequencyBased == true) return false
-        val holder = claims.holderOf(t.id!!, report.vehicleId, report.ts) ?: return false
-        return !takesOver(adherence, holder.scheduleAdherenceSec)
     }
 
     /**
@@ -242,11 +363,10 @@ class FullInferenceMatcher(
     private fun continuityFrom(
         prev: VehicleStateView?,
         ctx: MatchContext,
+        nextBlockTripId: Long?,
     ): (Trip) -> Double {
         val prevTripId = prev?.tripRowId ?: return { 0.0 }
         val prevTrip = ctx.trip(prevTripId)
-        val nextBlockTripId =
-            ctx.blockTripOf(prevTripId)?.let { bt -> ctx.nextBlockTrip(bt.blockId, bt.listIndex)?.tripId }
         return { t ->
             when {
                 t.id == prevTripId -> {
@@ -266,6 +386,15 @@ class FullInferenceMatcher(
                 }
             }
         }
+    }
+
+    /** The row id of the trip that follows the vehicle's previous trip in its block, if any. */
+    private fun nextBlockTripOf(
+        prev: VehicleStateView?,
+        ctx: MatchContext,
+    ): Long? {
+        val prevTripId = prev?.tripRowId ?: return null
+        return ctx.blockTripOf(prevTripId)?.let { bt -> ctx.nextBlockTrip(bt.blockId, bt.listIndex)?.tripId }
     }
 
     private fun toMatched(

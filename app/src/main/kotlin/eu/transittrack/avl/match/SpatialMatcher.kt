@@ -1,10 +1,26 @@
 package eu.transittrack.avl.match
 
+import java.time.Duration
+import java.time.Instant
+
 import org.springframework.stereotype.Component
 
 import eu.transittrack.avl.AvlProperties
 import eu.transittrack.geo.Edge
 import eu.transittrack.geo.Point
+
+/** Limit projection to reachable route distance when a recent matched position is available. */
+internal fun maxReachableAlong(
+    prev: VehicleStateView?,
+    tripId: Long?,
+    at: Instant,
+    cfg: AvlProperties.Match,
+): Double? {
+    if (prev == null || !prev.matched || prev.tripRowId != tripId || prev.distanceAlongTripM == null) return null
+    val elapsed = Duration.between(prev.reportTs, at).toMillis() / 1000.0
+    if (elapsed <= 0.0 || elapsed > 600.0) return null
+    return prev.distanceAlongTripM!! + cfg.progressToleranceM + elapsed * cfg.maxProgressSpeedMps
+}
 
 data class SpatialMatch(
     val stopPathIndex: Int,
@@ -36,13 +52,18 @@ class SpatialMatcher(
         geom: PatternGeometry,
         report: Point,
         minAlongM: Double?,
+        maxAlongM: Double? = null,
     ): SpatialMatch? {
         val line = geom.line
-        val pr = line.project(report)
+        val from = if (maxAlongM != null) ((minAlongM ?: 0.0) - cfg.backtrackToleranceM).coerceIn(0.0, line.lengthM) else 0.0
+        val to = maxAlongM?.coerceIn(0.0, line.lengthM) ?: line.lengthM
+        if (to < from) return null
+        val projection = if (maxAlongM != null) line.slice(from, to).project(report) else line.project(report)
+        val pr = projection.copy(distanceAlong = projection.distanceAlong + from)
         if (minAlongM != null && pr.distanceAlong < minAlongM - cfg.backtrackToleranceM) return null
 
         if (pr.deviationM > cfg.maxDeviationM) {
-            return nearestAllowableLayover(geom, report, minAlongM)
+            return nearestAllowableLayover(geom, report, minAlongM, maxAlongM)
         }
 
         val idx = stopPathIndexAt(geom.stopPathCumM, pr.distanceAlong)
@@ -70,6 +91,7 @@ class SpatialMatcher(
         geom: PatternGeometry,
         report: Point,
         minAlongM: Double?,
+        maxAlongM: Double?,
     ): SpatialMatch? {
         var best: SpatialMatch? = null
         var bestDistanceM = Double.MAX_VALUE
@@ -77,6 +99,7 @@ class SpatialMatcher(
             if (!geom.layoverStop[i]) continue
             val along = if (i + 1 < geom.stopPathCumM.size) geom.stopPathCumM[i + 1] else geom.line.lengthM
             if (minAlongM != null && along < minAlongM - cfg.backtrackToleranceM) continue
+            if (maxAlongM != null && along > maxAlongM) continue
 
             val layoverLoc = geom.endOfPath(i)
             val distanceToLayoverM = report.distance(layoverLoc)

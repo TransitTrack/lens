@@ -52,7 +52,8 @@ class TrustDescriptorMatcher(
         val stopHintAlong = stopHintAlongM(report, geom, trip.tripPatternId, ctx)
         var activeTrip = trip
         var activeGeom = geom
-        var sm = spatial.match(activeGeom, report.point, maxOfNullable(prevAlong, stopHintAlong))
+        var sm = spatial
+            .match(activeGeom, report.point, maxOfNullable(prevAlong, stopHintAlong), maxReachableAlong(prev, trip.id, report.ts, cfg))
 
         // 4. block advance: prev is at/near the end of this trip AND report ts is past the trip end
         if (sm == null && prevAlong != null) {
@@ -182,7 +183,7 @@ class TrustDescriptorMatcher(
                 val geom = ctx.patternGeometry(patternId) ?: return@mapNotNull null
                 val prevAlong = prev?.takeIf { it.tripRowId == t.id }?.distanceAlongTripM
                 val minAlong = maxOfNullable(prevAlong, stopHintAlongM(report, geom, patternId, ctx))
-                spatial.match(geom, point, minAlong)?.let { Survivor(t, geom, it) }
+                spatial.match(geom, point, minAlong, maxReachableAlong(prev, t.id, report.ts, cfg))?.let { Survivor(t, geom, it) }
             }
         val chosen =
             survivors.singleOrNull()

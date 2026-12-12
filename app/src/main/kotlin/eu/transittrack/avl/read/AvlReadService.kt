@@ -317,13 +317,15 @@ class AvlReadService(
                 occupancyStatus = r.occupancyStatus?.let { occupancy(it) },
                 descTripId = r.descTripId,
                 match = matchesByReportId[r.id]?.let { m ->
+                    // Historical matches can outlive the GTFS revision containing their trip.
+                    val tripId = tripIds[m.tripRowId] ?: return@let null
                     AvlReportMatch(
                         stopPathIndex = m.stopPathIndex,
                         distanceAlongTripM = m.distanceAlongTripM,
                         deviationM = m.deviationM,
                         snappedPosition = LatLon(m.snappedLat, m.snappedLon),
                         revisionId = m.revisionId.toString(),
-                        tripId = tripIds.getValue(m.tripRowId),
+                        tripId = tripId,
                         scheduleAdherenceSec = m.scheduleAdherenceSec,
                         heading = m.heading,
                         score = m.score,

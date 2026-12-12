@@ -44,6 +44,12 @@ data class AvlProperties(
     data class Match(
         val backtrackToleranceM: Double = 30.0,
         val maxDeviationM: Double = 60.0,
+        /** Maximum plausible progress along a route, plus allowance for projection/GPS noise. */
+        val maxProgressSpeedMps: Double = 45.0,
+        val progressToleranceM: Double = 100.0,
+        val takeoverConfirmations: Int = 3,
+        val switchConfirmations: Int = 3,
+        val confirmationMaxGapSec: Int = 180,
         /**
          * Layover stop paths are exempt from [maxDeviationM] — a vehicle is allowed to be off-route
          * during a scheduled layover (e.g. parked at a depot). The exemption isn't unconditional

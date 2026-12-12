@@ -20,6 +20,7 @@ import eu.transittrack.avl.model.AvlFeedSourceKind
 import eu.transittrack.avl.model.AvlReportRow
 import eu.transittrack.avl.model.AvlReportRowRepository
 import eu.transittrack.avl.model.MatchStatus
+import eu.transittrack.avl.model.VehicleMatch
 import eu.transittrack.avl.model.VehicleMatchRepository
 import eu.transittrack.avl.model.VehicleStateRepository
 import eu.transittrack.gtfs.support.PostgresSliceTest
@@ -92,6 +93,33 @@ class AvlReadServiceTest(
         assertThat(last.items.map { it.ts }).isEqualTo(all.subList(20, 25))
         assertThat(last.total).isEqualTo(25L)
         assertThat(reports.findReportPage("f", "v", from, until, PageRequest(3, 10)).total).isEqualTo(25L)
+    }
+
+    @Test
+    fun reportPageKeepsGpsPositionWhenMatchedTripWasRemoved() {
+        saveFeed()
+        val ts = day.atTime(10, 0).atZone(zone).toInstant()
+        val row = reports.save(report(ts, matchStatus = MatchStatus.MATCHED))
+        matches.save(
+            VehicleMatch(
+                avlReportId = row.id!!, feedCode = "f", vehicleId = "v", ts = ts,
+                revisionId = 42, tripRowId = 4336313501, blockPk = null, tripPatternId = null,
+                stopPathIndex = 0, distanceAlongTripM = 12.0, deviationM = 3.0,
+                scheduleAdherenceSec = null, snappedLat = 44.0, snappedLon = 26.0,
+                heading = null, score = null, createdAt = ts,
+            ),
+        )
+
+        val page = service.avlReportPage("f", "v", day.toString(), "09:00", "11:00", 1, 10)
+
+        assertThat(page.totalCount).isEqualTo(1)
+        assertThat(page.items.single().ts).isEqualTo(ts.toString())
+        assertThat(
+            page.items
+                .single()
+                .matchStatus.name,
+        ).isEqualTo("MATCHED")
+        assertThat(page.items.single().match).isEqualTo(null)
     }
 
     /**

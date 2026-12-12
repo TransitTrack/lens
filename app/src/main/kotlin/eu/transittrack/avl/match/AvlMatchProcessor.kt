@@ -153,6 +153,13 @@ class AvlMatchProcessor(
 
                     val match = matcher.match(report, prevState, ctx, claims)
 
+                    log.debug(
+                        "avl outcome feed={} mode={} vehicle={} report={} at={} previous={} outcome={} trip_row={} score={}",
+                        feed.code, feed.assignmentMode, report.vehicleId, report.id, report.ts, prevState?.tripRowId,
+                        match.javaClass.simpleName, (match as? MatchOutcome.Matched)?.tripRowId,
+                        (match as? MatchOutcome.Matched)?.score,
+                    )
+
                     prevState = stats.accumulate(report, match, prevState, ctx, claims)
                     // A skipped report leaves the state as it was: re-recording it could reclaim a trip taken over since.
                     if (match != MatchOutcome.Skipped) prevState?.let(claims::record)

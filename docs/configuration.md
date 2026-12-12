@@ -146,6 +146,11 @@ explicitly if you don't want any AVL beans created at all.
 | `match.max-first-stop-lateness-sec` | `600` | A vehicle still at a trip's first stop this long after its departure is dropped from that trip (`FULL_INFERENCE`) |
 | `match.claim-max-age-sec` | `300` | Another vehicle's claim on a trip counts only if its last report is within this many seconds of the challenger's (inference, one vehicle per trip) |
 | `match.takeover-margin-sec` | `300` | A vehicle takes a scheduled trip another vehicle holds only if its absolute adherence plus this margin is at most the holder's (inference, one vehicle per trip) |
+| `match.takeover-confirmations` | `3` | Consecutive eligible positions required before taking a trip from another vehicle |
+| `match.switch-confirmations` | `3` | Consecutive eligible positions required before an inference switches a recently assigned vehicle to another trip. Counted alongside takeover confirmations; while either is pending the vehicle keeps its current trip if that is still eligible. Moving on to the next trip of the block, or off a finished trip, needs none |
+| `match.confirmation-max-gap-sec` | `180` | Maximum interval between consecutive transition observations; a gap or change of candidate resets the count |
+| `match.max-progress-speed-mps` | `45.0` | Maximum plausible along-route progress per second for recent consecutive observations |
+| `match.progress-tolerance-m` | `100.0` | Distance allowance for GPS and projection noise in progress checks |
 | `match.max-early-sec` | `1200` | Drop a scheduled trip the vehicle would be more than this early for; frequency-based and unscheduled trips are exempt (`FULL_INFERENCE`) |
 | `match.max-late-sec` | `3600` | Drop a scheduled trip the vehicle would be more than this late for; frequency-based and unscheduled trips are exempt (`FULL_INFERENCE`) |
 | `match.match-interval-ms` | `5000` | `AvlMatchProcessor` per-feed fixed delay |
@@ -157,6 +162,13 @@ explicitly if you don't want any AVL beans created at all.
 | `match.silent-unmatch-cycles` | `5` | Poll-interval multiples of silence before clearing the assignment |
 | `match.silent-unmatch-min-sec` | `60` | Floor applied to both silence thresholds above |
 | `traccar.device-refresh` | `10m` | How long a `TRACCAR` feed's device names (`/api/devices`) are reused before being reloaded; independent of the position poll |
+
+Transition evidence is held in the feed processor's bounded in-memory cache across batches;
+restarts or a transfer of feed ownership reset it, so a transition must be confirmed again.
+Confirmed assignments and pending transitions are logged at INFO. Enable DEBUG for
+`eu.transittrack.avl.match.FullInferenceMatcher` to inspect candidate scores, rejections and
+confirmation counts, and `eu.transittrack.avl.match.AvlMatchProcessor` for outcomes in every
+assignment mode. Logs describe newly processed positions, not decisions made before logging.
 
 Per-feed AVL settings (`format`, `poll-interval-sec`, `assignment-mode`, …)
 are set in `transittrack.feed.feeds[].avl` — see §1.
