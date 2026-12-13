@@ -256,20 +256,30 @@ const logRows = computed<AvlLogRow[]>((previous) => {
 const logLoading = computed(() => chainLoading(logChain.value))
 const logError = computed(() => chainError(logChain.value))
 
-// Details panel beside (desktop) or above (mobile) the trip workspace.
-const { splitterOrientation: pageSplitterOrientation } = useSplitLayout()
-const pageSplitterItems: SplitterItem[] = [
-  {
-    id: 'details',
-    slot: 'details',
-    sizeUnit: 'px',
-    defaultSize: 340,
-    minSize: 280,
-    maxSize: 680,
-    class: 'flex min-h-0 flex-col overflow-hidden',
-  },
-  { id: 'workspace', slot: 'workspace', class: 'flex min-h-0 flex-col overflow-hidden' },
-]
+// Details panel beside the trip workspace on desktop; hidden on mobile, where the strip
+// and the trip workspace already carry the essentials.
+const { isDesktop, splitterOrientation: pageSplitterOrientation } = useSplitLayout()
+const workspaceItem: SplitterItem = {
+  id: 'workspace',
+  slot: 'workspace',
+  class: 'flex min-h-0 flex-col overflow-hidden',
+}
+const pageSplitterItems = computed<SplitterItem[]>(() =>
+  isDesktop.value
+    ? [
+        {
+          id: 'details',
+          slot: 'details',
+          sizeUnit: 'px',
+          defaultSize: 340,
+          minSize: 280,
+          maxSize: 680,
+          class: 'flex min-h-0 flex-col overflow-hidden',
+        },
+        workspaceItem,
+      ]
+    : [workspaceItem],
+)
 
 watch(selectedAvlFeedCode, () => {
   selectedAlgorithm.value = undefined

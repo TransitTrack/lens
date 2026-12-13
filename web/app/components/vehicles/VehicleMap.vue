@@ -767,10 +767,7 @@ watch(
       <MapToolLayers :map-id="MAP_ID" :tools="tools" />
     </MglMap>
 
-    <VehicleMapLegend
-      class="absolute bottom-3.5 transition-[right] duration-200"
-      :style="{ right: `${insetRight + 8}px` }"
-    />
+    <VehicleMapLegend class="absolute bottom-3.5 left-2" />
 
     <MapToolbox
       :tools="tools"
