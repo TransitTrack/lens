@@ -6,6 +6,11 @@ allowBuilds:
 overrides:
   "@nuxt/devtools": ^4.0.0
   "glob": ^14.0.0
+  # Security fixes within the same major: @hey-api pins cross-spawn 7.0.6 and js-yaml 4.2.0, and
+  # @nuxt/content's socket.io client still resolves ws 8.21 (GHSA-ghv9-86vm-4v8m, GHSA-2883-xcg3-v3hh, GHSA-37g9-w4hg-h9qr).
+  "cross-spawn@7": ^7.1.1
+  "js-yaml@4": ^4.3.2
+  "ws@8": ^8.23.0
 peerDependencyRules:
   allowedVersions:
     'vue-router>@pinia/colada': '2'
