@@ -639,7 +639,27 @@
       "site": "strona",
       "editTitle": "Edytuj źródło danych",
       "formDescription": "Opis",
-      "pollingCron": "Harmonogram odpytywania (cron)"
+      "pollingCron": "Harmonogram odpytywania (cron)",
+      "validation": {
+        "title": "Raport walidacji",
+        "description": "Rewizja #{id} · naruszone reguły i dotknięte wiersze",
+        "empty": "Brak zgłoszeń na tym poziomie.",
+        "example": "Przykład",
+        "occurrences": "{count} wystąpienie | {count} wystąpienia | {count} wystąpień",
+        "noFindings": "Brak szczegółów dla tej reguły.",
+        "findingsFailed": "Nie udało się wczytać szczegółów.",
+        "level": {
+          "ERROR": "Błędy",
+          "WARNING": "Ostrzeżenia",
+          "INFO": "Informacje"
+        },
+        "link": {
+          "route": "Linia {name}",
+          "stop": "Przystanek {name}",
+          "trip": "Kurs {name}",
+          "exampleTrip": "Przykładowy kurs {name}"
+        }
+      }
     },
     "blocks": {
       "description": "Przydziały pracy pojazdów w wybranym rozkładzie",

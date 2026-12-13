@@ -639,7 +639,27 @@
       "site": "site web",
       "editTitle": "Editează fluxul",
       "formDescription": "Descriere",
-      "pollingCron": "Cron de interogare"
+      "pollingCron": "Cron de interogare",
+      "validation": {
+        "title": "Raport de validare",
+        "description": "Revizia #{id} · regulile încălcate și rândurile afectate",
+        "empty": "Nimic raportat la acest nivel.",
+        "example": "Exemplu",
+        "occurrences": "{count} apariție | {count} apariții | {count} de apariții",
+        "noFindings": "Nu există detalii pe rând pentru această regulă.",
+        "findingsFailed": "Detaliile nu au putut fi încărcate.",
+        "level": {
+          "ERROR": "Erori",
+          "WARNING": "Avertismente",
+          "INFO": "Informative"
+        },
+        "link": {
+          "route": "Linia {name}",
+          "stop": "Stația {name}",
+          "trip": "Cursa {name}",
+          "exampleTrip": "Cursă exemplu {name}"
+        }
+      }
     },
     "blocks": {
       "description": "Atribuirile de lucru ale vehiculelor în orarul selectat",

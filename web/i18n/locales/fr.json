@@ -639,7 +639,27 @@
       "site": "site",
       "editTitle": "Modifier le flux",
       "formDescription": "Description",
-      "pollingCron": "Planification de l'interrogation (cron)"
+      "pollingCron": "Planification de l'interrogation (cron)",
+      "validation": {
+        "title": "Rapport de validation",
+        "description": "Révision #{id} · règles déclenchées et lignes concernées",
+        "empty": "Rien à signaler à ce niveau.",
+        "example": "Exemple",
+        "occurrences": "{count} signalement | {count} signalements",
+        "noFindings": "Aucun détail par ligne pour cette règle.",
+        "findingsFailed": "Impossible de charger les détails.",
+        "level": {
+          "ERROR": "Erreurs",
+          "WARNING": "Avertissements",
+          "INFO": "Informations"
+        },
+        "link": {
+          "route": "Ligne {name}",
+          "stop": "Arrêt {name}",
+          "trip": "Course {name}",
+          "exampleTrip": "Course exemple {name}"
+        }
+      }
     },
     "blocks": {
       "description": "Affectations des véhicules selon l'horaire sélectionné",

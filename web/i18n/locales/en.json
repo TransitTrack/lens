@@ -639,7 +639,27 @@
       "site": "site",
       "editTitle": "Edit feed",
       "formDescription": "Description",
-      "pollingCron": "Polling cron"
+      "pollingCron": "Polling cron",
+      "validation": {
+        "title": "Validation report",
+        "description": "Revision #{id} · rules that fired, with the rows they affect",
+        "empty": "Nothing reported at this level.",
+        "example": "Example",
+        "occurrences": "{count} occurrence | {count} occurrences",
+        "noFindings": "No per-row details for this rule.",
+        "findingsFailed": "Could not load the details.",
+        "level": {
+          "ERROR": "Errors",
+          "WARNING": "Warnings",
+          "INFO": "Info"
+        },
+        "link": {
+          "route": "Route {name}",
+          "stop": "Stop {name}",
+          "trip": "Trip {name}",
+          "exampleTrip": "Example trip {name}"
+        }
+      }
     },
     "blocks": {
       "description": "Vehicle work assignments across the selected schedule",

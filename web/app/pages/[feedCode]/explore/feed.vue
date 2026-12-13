@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryCache } from '@pinia/colada'
-import { feedQuery, revisionsQuery, feedInfoQuery, routesQuery, agenciesQuery } from '~/composables/api/queries/gtfs'
+import { feedQuery, revisionsQuery, feedInfoQuery, routesQuery, agenciesQuery, validationFindingsQuery } from '~/composables/api/queries/gtfs'
 import { ingestFeedMutation, updateFeedMutation, activateRevisionMutation, deleteRevisionMutation } from '~/composables/api/mutations/gtfs'
 import { activeRevision } from '~/utils/joins/feeds'
+import type { Severity } from '~/api'
 import { formatNumber } from '~/utils/intlLocale'
 import AppPage from '~/components/shell/AppPage.vue'
 import PollControl from '~/components/shell/PollControl.vue'
 import ExploreToolbar from '~/components/explore/ExploreToolbar.vue'
 import FeedFeatures from '~/components/explore/FeedFeatures.vue'
 import FeedDatasetHistory from '~/components/explore/FeedDatasetHistory.vue'
+import FeedValidationSlideover from '~/components/explore/FeedValidationSlideover.vue'
 import { useFeeds } from '~/composables/useFeeds'
 
 import { gtfsDate } from '~/utils/gtfs'
@@ -83,6 +85,8 @@ interface StatusChip {
   label: string
   color: 'success' | 'warning' | 'error'
   icon: string
+  /** The report level the chip opens, when it has anything to show. */
+  level?: Severity
 }
 
 const statusChips = computed<StatusChip[]>(() => {
@@ -94,6 +98,7 @@ const statusChips = computed<StatusChip[]>(() => {
           label: t('feed.overview.errors', { count: v.errorCount }, v.errorCount),
           color: 'error',
           icon: 'i-lucide-circle-x',
+          level: 'ERROR',
         }
       : { label: t('explore.feed.noErrors'), color: 'success', icon: 'i-lucide-circle-check' },
     v.warningCount
@@ -101,10 +106,31 @@ const statusChips = computed<StatusChip[]>(() => {
           label: t('feed.overview.warnings', { count: v.warningCount }, v.warningCount),
           color: 'warning',
           icon: 'i-lucide-triangle-alert',
+          level: 'WARNING',
         }
       : { label: t('explore.feed.noWarnings'), color: 'success', icon: 'i-lucide-circle-check' },
   ]
 })
+
+const routeLabels = computed(
+  () => new Map(routes.value.map((r) => [r.routeId, r.routeShortName || r.routeLongName || r.routeId])),
+)
+
+const validationOpen = ref(false)
+const validationLevel = ref<Severity>('ERROR')
+// Per-row findings of the active revision: fetched on first open of the report, not with the page.
+const {
+  data: validationFindings,
+  isLoading: validationFindingsLoading,
+  error: validationFindingsError,
+} = useQuery(() => ({
+  ...validationFindingsQuery({ feedCode: selectedFeedCode.value!, revisionId: rev.value?.id }),
+  enabled: validationOpen.value && !!selectedFeedCode.value && !!rev.value,
+}))
+function openValidation(level: Severity) {
+  validationLevel.value = level
+  validationOpen.value = true
+}
 
 // --- mutations -------------------------------------------------------------
 const queryCache = useQueryCache()
@@ -260,15 +286,25 @@ async function saveFeed() {
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <UBadge
-            v-for="chip in statusChips"
-            :key="chip.label"
-            :color="chip.color"
-            variant="subtle"
-            :icon="chip.icon"
-          >
-            {{ chip.label }}
-          </UBadge>
+          <template v-for="chip in statusChips" :key="chip.label">
+            <UBadge
+              v-if="chip.level"
+              as="button"
+              type="button"
+              :color="chip.color"
+              variant="subtle"
+              :icon="chip.icon"
+              trailing-icon="i-lucide-chevron-right"
+              class="cursor-pointer hover:brightness-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              :data-testid="`feed-validation-${chip.level.toLowerCase()}`"
+              @click="openValidation(chip.level)"
+            >
+              {{ chip.label }}
+            </UBadge>
+            <UBadge v-else :color="chip.color" variant="subtle" :icon="chip.icon">
+              {{ chip.label }}
+            </UBadge>
+          </template>
           <span v-if="rev" class="text-xs text-dimmed">
             {{
               rev.byteSize
@@ -397,6 +433,18 @@ async function saveFeed() {
         </div>
       </div>
     </template>
+
+    <FeedValidationSlideover
+      v-if="rev?.validationSummary"
+      v-model:open="validationOpen"
+      v-model:severity="validationLevel"
+      :revision-id="rev.id"
+      :summary="rev.validationSummary"
+      :findings="validationFindings"
+      :findings-loading="validationFindingsLoading"
+      :findings-error="!!validationFindingsError"
+      :route-labels="routeLabels"
+    />
 
     <UModal v-model:open="editOpen" :title="t('explore.feed.editTitle')">
       <template #body>
