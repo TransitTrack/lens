@@ -15,6 +15,8 @@ import type { LngLat } from '~/utils/gtfs'
 import { useSplitLayout } from '~/composables/useSplitLayout'
 
 const { t } = useI18n()
+// The trip's line colour, shared by the header badge and the map.
+const ROUTE_ACCENT = '#ff0000'
 const route = useRoute()
 const router = useRouter()
 const { selectedFeedCode, feedPath } = useFeeds()
@@ -106,11 +108,41 @@ const line = computed<LngLat[]>(() => {
     .map((s) => [s.stop!.stopLon as number, s.stop!.stopLat as number] as LngLat)
 })
 
-/** derived schedule times keyed by stopPathIndex (= stopSequence - 1) */
+/**
+ * Derived schedule times keyed by stopPathIndex: the stop's 0-based position on the trip, which is
+ * its row index in `stopTimes`. stop_sequence is not used: feeds start it at 0 or 1, or leave gaps.
+ */
 const schedByIndex = computed(() => {
   const m = new Map<number, NonNullable<typeof trip.value>['scheduleTimes'][number]>()
   for (const s of trip.value?.scheduleTimes ?? []) m.set(s.stopPathIndex, s)
   return m
+})
+
+/**
+ * One timetable row per stop, in trip order. The derived schedule time leads; the GTFS time is shown
+ * only when it disagrees, and the departure only when the vehicle waits (it differs from arrival).
+ */
+const timetable = computed(() => {
+  const last = stopTimes.value.length - 1
+  return stopTimes.value.map((st, index) => {
+    const schedule = schedByIndex.value.get(index)
+    const gtfsArrival = hm(st.arrivalTime)
+    const arrival = schedule ? secToHm(schedule.arrivalSec ?? null) : gtfsArrival
+    const departure = schedule ? secToHm(schedule.departureSec ?? null) : hm(st.departureTime)
+    return {
+      key: st.stopSequence,
+      position: index + 1,
+      first: index === 0,
+      last: index === last,
+      stopId: st.stop?.stopId ?? null,
+      name: st.stop?.stopName ?? st.stop?.stopId ?? st.stopId ?? '—',
+      code: st.stop?.stopName ? st.stop.stopCode || st.stop.stopId : null,
+      arrival,
+      departure: departure !== '—' && departure !== arrival ? departure : null,
+      gtfsArrival: schedule && gtfsArrival !== '—' && gtfsArrival !== arrival ? gtfsArrival : null,
+      interpolated: !!schedule?.interpolated,
+    }
+  })
 })
 
 const stops = computed(
@@ -118,9 +150,9 @@ const stops = computed(
     ({
       type: 'FeatureCollection',
       features: stopTimes.value
-        .filter((s) => s.stop?.stopLat != null && s.stop?.stopLon != null)
-        .map((s) => {
-          const schedule = schedByIndex.value.get(s.stopSequence - 1)
+        .map((s, index) => ({ s, schedule: schedByIndex.value.get(index) }))
+        .filter(({ s }) => s.stop?.stopLat != null && s.stop?.stopLon != null)
+        .map(({ s, schedule }) => {
           const arrival = schedule ? secToHm(schedule.arrivalSec ?? null) : hm(s.arrivalTime)
           const departure = schedule ? secToHm(schedule.departureSec ?? null) : hm(s.departureTime)
           const times = [arrival, departure].filter((time) => time !== '—')
@@ -204,7 +236,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
     </template>
     <template #actions>
       <ValidationFindingsPanel :findings="findings" :loading="findingsLoading" />
-      <UBadge v-if="trip?.route?.routeShortName" :style="{ backgroundColor: '#ff0000' }">
+      <UBadge v-if="trip?.route?.routeShortName" :style="{ backgroundColor: ROUTE_ACCENT }">
         {{ trip.route.routeShortName }}
       </UBadge>
     </template>
@@ -327,80 +359,81 @@ const splitterItems = computed<SplitterItem[]>(() =>
           </section>
 
           <section class="app-frame shrink-0">
-            <div class="flex items-center justify-between border-b border-default px-3 py-2.5">
+            <div class="flex items-baseline justify-between border-b border-default px-3 py-2.5">
               <span class="text-sm font-medium text-highlighted">{{
                 t('explore.trip.stopTimetable')
               }}</span>
               <span class="text-xs text-dimmed">{{ t('explore.trip.scheduledTimes') }}</span>
             </div>
-            <table class="w-full text-sm">
-              <thead>
-                <tr class="text-left text-xs text-dimmed">
-                  <th class="py-1 pl-2 pr-2 font-medium">
-                    {{ t('explore.col.stop') }}
-                  </th>
-                  <th class="py-1 text-right font-medium">{{ t('explore.trip.arr') }}</th>
-                  <th class="py-1 pr-2 text-right font-medium">{{ t('explore.trip.dep') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="st in stopTimes"
-                  :key="st.stopSequence"
-                  class="border-t border-default align-top"
-                  :class="st.stop?.stopId === selectedStopId ? 'bg-primary/10' : ''"
+            <ol class="py-1.5" data-testid="trip-timetable">
+              <li v-for="row in timetable" :key="row.key" class="relative">
+                <!-- The route line runs through every station; it starts and ends at the terminals. -->
+                <span
+                  aria-hidden="true"
+                  class="absolute left-[1.375rem] w-0.5 -translate-x-1/2 bg-primary"
+                  :class="[row.first ? 'top-1/2' : 'top-0', row.last ? 'bottom-1/2' : 'bottom-0']"
+                />
+                <button
+                  type="button"
+                  class="relative grid w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 py-2 pr-3 text-left transition-colors hover:bg-elevated/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+                  :class="{ 'bg-primary/10 hover:bg-primary/15': row.stopId && row.stopId === selectedStopId }"
+                  :disabled="!row.stopId"
+                  :aria-pressed="!!row.stopId && row.stopId === selectedStopId"
+                  @click="selectedStopId = row.stopId"
                 >
-                  <td class="py-1 pl-2">
-                    <button
-                      v-if="st.stop?.stopId"
-                      type="button"
-                      class="line-clamp-1 text-left text-highlighted hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      :aria-pressed="st.stop.stopId === selectedStopId"
-                      @click="selectedStopId = st.stop.stopId"
-                    >
-                      {{ st.stop.stopName ?? st.stop.stopId }}
-                    </button>
-                    <span v-else class="line-clamp-1 text-highlighted">—</span>
+                  <span
+                    class="mx-auto flex size-5 items-center justify-center rounded-full border-[1.5px] border-primary text-[10px] leading-none font-semibold tabular-nums"
+                    :class="row.first || row.last ? 'bg-primary text-inverted' : 'bg-default text-muted'"
+                    :title="t('explore.trip.stopNumber')"
+                  >
+                    {{ row.position }}
+                  </span>
+
+                  <span class="min-w-0">
                     <span
-                      v-if="schedByIndex.get(st.stopSequence - 1)?.interpolated"
-                      class="ml-1 rounded-sm bg-elevated px-1 text-[10px] text-dimmed"
-                      >{{ t('explore.trip.interp') }}</span
+                      class="block text-[13px] leading-snug"
+                      :class="[
+                        row.stopId && row.stopId === selectedStopId ? 'text-primary' : 'text-highlighted',
+                        { 'font-semibold': row.first || row.last },
+                      ]"
                     >
+                      {{ row.name }}
+                    </span>
                     <span
-                      v-if="(schedByIndex.get(st.stopSequence - 1)?.schedDwellTimeSec ?? 0) > 0"
-                      class="ml-1 text-[10px] text-dimmed"
-                      >{{
-                        t('explore.trip.dwell', {
-                          seconds: schedByIndex.get(st.stopSequence - 1)!.schedDwellTimeSec,
-                        })
-                      }}</span
+                      v-if="row.code || row.interpolated"
+                      class="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-dimmed"
                     >
-                  </td>
-                  <td class="py-1 text-right tabular-nums">
-                    <div class="text-highlighted">
-                      {{
-                        schedByIndex.has(st.stopSequence - 1)
-                          ? secToHm(schedByIndex.get(st.stopSequence - 1)!.arrivalSec ?? null)
-                          : hm(st.arrivalTime)
-                      }}
-                    </div>
-                    <div
-                      v-if="schedByIndex.has(st.stopSequence - 1)"
-                      class="text-[10px] text-dimmed"
+                      <span
+                        v-if="row.code"
+                        class="tabular-nums"
+                        :title="t('explore.trip.stopCodeTitle', { id: row.stopId })"
+                        >{{ row.code }}</span
+                      >
+                      <span
+                        v-if="row.interpolated"
+                        class="rounded-sm bg-elevated px-1 text-[10px]"
+                        :title="t('explore.trip.interpTitle')"
+                        >{{ t('explore.trip.interp') }}</span
+                      >
+                    </span>
+                  </span>
+
+                  <span class="text-right tabular-nums">
+                    <span class="block text-sm font-medium text-highlighted">{{ row.arrival }}</span>
+                    <span v-if="row.departure" class="block text-xs text-muted">
+                      {{ t('explore.trip.depAt', { time: row.departure }) }}
+                    </span>
+                    <span
+                      v-if="row.gtfsArrival"
+                      class="block text-[11px] text-dimmed"
+                      :title="t('explore.trip.gtfsTimeTitle')"
                     >
-                      {{ t('explore.trip.gtfsTime', { time: hm(st.arrivalTime) }) }}
-                    </div>
-                  </td>
-                  <td class="py-1 pr-2 text-right tabular-nums text-muted">
-                    {{
-                      schedByIndex.has(st.stopSequence - 1)
-                        ? secToHm(schedByIndex.get(st.stopSequence - 1)!.departureSec ?? null)
-                        : hm(st.departureTime)
-                    }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                      {{ t('explore.trip.gtfsTime', { time: row.gtfsArrival }) }}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            </ol>
           </section>
         </aside>
       </template>
@@ -410,7 +443,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
             :line="line"
             :stops="stops"
             :vehicle="null"
-            route-color="#ff0000"
+            :route-color="ROUTE_ACCENT"
             :extent="extent"
             :focus-id="selectedStopId"
           />

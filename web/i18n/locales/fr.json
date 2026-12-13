@@ -789,11 +789,13 @@
       "starts": "Départ",
       "stopTimetable": "Horaires aux arrêts",
       "scheduledTimes": "Heures prévues",
-      "arr": "Arr.",
-      "dep": "Dép.",
       "interp": "interp.",
-      "dwell": "arrêt {seconds} s",
-      "gtfsTime": "gtfs {time}"
+      "gtfsTime": "gtfs {time}",
+      "stopNumber": "Numéro d'arrêt",
+      "stopCodeTitle": "Code de l'arrêt · stop_id {id}",
+      "depAt": "dép. {time}",
+      "interpTitle": "Heure interpolée entre les arrêts horaires voisins",
+      "gtfsTimeTitle": "L'heure inscrite dans stop_times.txt du flux, lorsqu'elle diffère de l'horaire calculé"
     }
   },
   "passageTiming": {

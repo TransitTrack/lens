@@ -789,11 +789,13 @@
       "starts": "Start",
       "stopTimetable": "Rozkład na przystankach",
       "scheduledTimes": "Czasy planowe",
-      "arr": "Przyj.",
-      "dep": "Odj.",
       "interp": "interp.",
-      "dwell": "postój {seconds} s",
-      "gtfsTime": "gtfs {time}"
+      "gtfsTime": "gtfs {time}",
+      "stopNumber": "Numer przystanku",
+      "stopCodeTitle": "Kod przystanku · stop_id {id}",
+      "depAt": "odj. {time}",
+      "interpTitle": "Czas interpolowany między sąsiednimi przystankami z godziną",
+      "gtfsTimeTitle": "Godzina zapisana w stop_times.txt, gdy różni się od wyliczonego rozkładu"
     }
   },
   "passageTiming": {

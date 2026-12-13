@@ -789,11 +789,13 @@
       "starts": "Pornește",
       "stopTimetable": "Orarul stațiilor",
       "scheduledTimes": "Ore programate",
-      "arr": "Sos.",
-      "dep": "Plec.",
       "interp": "interp.",
-      "dwell": "oprire {seconds} s",
-      "gtfsTime": "gtfs {time}"
+      "gtfsTime": "gtfs {time}",
+      "stopNumber": "Numărul stației",
+      "stopCodeTitle": "Codul stației · stop_id {id}",
+      "depAt": "pl. {time}",
+      "interpTitle": "Oră interpolată între stațiile vecine cu oră fixă",
+      "gtfsTimeTitle": "Ora scrisă în stop_times.txt din feed, acolo unde diferă de programul calculat"
     }
   },
   "passageTiming": {

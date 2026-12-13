@@ -789,11 +789,13 @@
       "starts": "Starts",
       "stopTimetable": "Stop timetable",
       "scheduledTimes": "Scheduled times",
-      "arr": "Arr",
-      "dep": "Dep",
       "interp": "interp",
-      "dwell": "dwell {seconds}s",
-      "gtfsTime": "gtfs {time}"
+      "gtfsTime": "gtfs {time}",
+      "stopNumber": "Stop number",
+      "stopCodeTitle": "Stop code · stop_id {id}",
+      "depAt": "dep {time}",
+      "interpTitle": "Time interpolated between the neighbouring timed stops",
+      "gtfsTimeTitle": "The time written in the feed's stop_times.txt, where it differs from the derived schedule"
     }
   },
   "passageTiming": {
