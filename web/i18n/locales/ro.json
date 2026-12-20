@@ -485,8 +485,9 @@
     "clearMeasures": "Șterge măsurătorile",
     "measureHelp": "Fă clic pe hartă pentru a adăuga puncte. Raza se finalizează după al doilea punct.",
     "officialColors": "Culorile oficiale ale liniilor",
-    "distinctColors": "Culori distincte",
-    "distinctHelp": "Culorile distincte ajută liniile adiacente să rămână lizibile.",
+    "typeColors": "Culori după tipul vehiculului",
+    "typeColorsHelp": "Autobuzul, tramvaiul, troleibuzul și celelalte moduri au fiecare câte o culoare fixă.",
+    "otherRouteTypes": "Alte tipuri",
     "noRecolor": "Această hartă nu afișează linii care să poată fi recolorate.",
     "layer": {
       "routeLine": "Traseul liniei",

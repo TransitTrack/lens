@@ -1,4 +1,4 @@
-import { hexColor, routeTypeLabel } from '~/utils/gtfs'
+import { hexColor, routeTypeColor, routeTypeLabel } from '~/utils/gtfs'
 import type { GeoJSON } from 'geojson'
 
 /** Properties the backend puts on each `kind: 'pattern'` feature. */
@@ -16,20 +16,15 @@ interface PatternProps {
 export interface RouteLineProps {
   routeId: string
   color: string
-  distinctColor: string
+  /** fixed colour of the route's vehicle type (bus, tram, trolleybus…), per map theme */
+  typeColorLight: string
+  typeColorDark: string
+  routeType: number | null
   shortName: string
   longName: string
   typeLabel: string
   headsign: string
   tripCount: number
-}
-
-const DISTINCT_ROUTE_COLORS = ['#2563eb', '#db2777', '#16a34a', '#d97706', '#7c3aed', '#0891b2']
-
-function distinctRouteColor(routeId: string): string {
-  let hash = 0
-  for (const character of routeId) hash = (hash * 31 + character.charCodeAt(0)) | 0
-  return DISTINCT_ROUTE_COLORS[Math.abs(hash) % DISTINCT_ROUTE_COLORS.length]!
 }
 
 /**
@@ -49,7 +44,9 @@ export function useFeedGeometry(features: Ref<GeoJSON.Feature[]>) {
         const props: RouteLineProps = {
           routeId: p.routeId,
           color: hexColor(p.routeColor),
-          distinctColor: distinctRouteColor(p.routeId),
+          typeColorLight: routeTypeColor(p.routeType, 'light'),
+          typeColorDark: routeTypeColor(p.routeType, 'dark'),
+          routeType: p.routeType ?? null,
           shortName: p.routeShortName ?? '',
           longName: p.routeLongName ?? '',
           typeLabel: routeTypeLabel(p.routeType, t),

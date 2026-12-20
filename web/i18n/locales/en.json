@@ -485,8 +485,9 @@
     "clearMeasures": "Clear measures",
     "measureHelp": "Click the map to add points. Radius completes after its second point.",
     "officialColors": "Official route colours",
-    "distinctColors": "Distinct colours",
-    "distinctHelp": "Distinct colours help adjacent lines remain legible.",
+    "typeColors": "Colours by vehicle type",
+    "typeColorsHelp": "Bus, tram, trolleybus and the other modes each get one fixed colour.",
+    "otherRouteTypes": "Other types",
     "noRecolor": "This map does not render route lines to recolour.",
     "layer": {
       "routeLine": "Route line",

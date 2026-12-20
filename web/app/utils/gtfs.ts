@@ -5,16 +5,101 @@ const KNOWN_ROUTE_TYPES = new Set([0, 1, 2, 3, 4, 5, 6, 7, 11, 12])
 
 export type Translate = (key: string, params?: Record<string, unknown>, plural?: number) => string
 
+/**
+ * The basic GTFS route type (0–12) a route type maps to, or null when it has none. Extended
+ * (Hierarchical Vehicle Type) codes collapse by their family: 1xx/3xx rail, 2xx coach and 7xx bus,
+ * 4xx urban rail (405 monorail), 8xx trolleybus, 9xx tram, 10xx/12xx water, 13xx aerial lift,
+ * 14xx funicular. Air, taxi and miscellaneous services have no basic type.
+ */
+export function baseRouteType(type: number | null | undefined): number | null {
+  if (type == null) return null
+  if (KNOWN_ROUTE_TYPES.has(type)) return type
+  if (type === 405) return 12
+  switch (Math.floor(type / 100)) {
+    case 1:
+    case 3:
+      return 2
+    case 2:
+    case 7:
+      return 3
+    case 4:
+      return 1
+    case 8:
+      return 11
+    case 9:
+      return 0
+    case 10:
+    case 12:
+      return 4
+    case 13:
+      return 6
+    case 14:
+      return 7
+    default:
+      return null
+  }
+}
+
 export function routeTypeLabel(type: number | null | undefined, t: Translate): string {
   if (type == null) return '—'
-  // extended route types collapse to their hundreds bucket
-  const known = KNOWN_ROUTE_TYPES.has(type)
-    ? type
-    : KNOWN_ROUTE_TYPES.has(Math.floor(type / 100))
-      ? Math.floor(type / 100)
-      : null
+  const known = baseRouteType(type)
   // i18n-keys: gtfs.routeType.*
   return known != null ? t(`gtfs.routeType.${known}`) : t('gtfs.routeTypeOther', { type })
+}
+
+export type MapTheme = 'light' | 'dark'
+
+/** A colour in the two shades the basemaps need: dark enough on the light one, bright enough on the dark one. */
+export type ThemedColor = Readonly<Record<MapTheme, string>>
+
+/** One fixed map colour per basic route type, so a mode reads the same on every feed. */
+export const ROUTE_TYPE_COLORS: Readonly<Record<number, ThemedColor>> = {
+  0: { light: '#dc2626', dark: '#f87171' }, // tram
+  1: { light: '#7c3aed', dark: '#a78bfa' }, // subway / metro
+  2: { light: '#57534e', dark: '#d6d3d1' }, // rail
+  3: { light: '#2563eb', dark: '#60a5fa' }, // bus
+  4: { light: '#0e7490', dark: '#22d3ee' }, // ferry
+  5: { light: '#c2410c', dark: '#fb923c' }, // cable tram
+  6: { light: '#be185d', dark: '#f472b6' }, // aerial lift
+  7: { light: '#854d0e', dark: '#facc15' }, // funicular
+  11: { light: '#15803d', dark: '#4ade80' }, // trolleybus
+  12: { light: '#a21caf', dark: '#e879f9' }, // monorail
+}
+export const OTHER_ROUTE_TYPE_COLOR: ThemedColor = { light: '#475569', dark: '#94a3b8' }
+
+/** How a map paints route lines: the feed-published route_color, or one colour per vehicle type. */
+export type RouteColorMode = 'official' | 'type'
+
+/** A legend entry for the by-type colour mode. */
+export interface RouteTypeSwatch {
+  type: number | null
+  label: string
+  color: string
+}
+
+/** One legend entry per distinct colour among the given route types, in GTFS type order. */
+export function routeTypeSwatches(
+  types: Iterable<number | null | undefined>,
+  t: Translate,
+  theme: MapTheme,
+): RouteTypeSwatch[] {
+  const byBase = new Map<number | null, RouteTypeSwatch>()
+  for (const type of types) {
+    if (type == null) continue
+    const base = baseRouteType(type)
+    if (byBase.has(base)) continue
+    byBase.set(base, {
+      type: base,
+      label: base == null ? t('map.otherRouteTypes') : routeTypeLabel(base, t),
+      color: routeTypeColor(base, theme),
+    })
+  }
+  return [...byBase.values()].sort((a, b) => (a.type ?? Infinity) - (b.type ?? Infinity))
+}
+
+export function routeTypeColor(type: number | null | undefined, theme: MapTheme): string {
+  const base = baseRouteType(type)
+  return ((base == null ? null : ROUTE_TYPE_COLORS[base]) ?? OTHER_ROUTE_TYPE_COLOR)[theme]
 }
 
 export function hexColor(raw: string | null | undefined, fallback = '#64748b'): string {
@@ -36,7 +121,7 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!
 }
 
-function contrastRatio(a: string, b: string): number {
+export function contrastRatio(a: string, b: string): number {
   const [lighter, darker] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x)
   return (lighter! + 0.05) / (darker! + 0.05)
 }

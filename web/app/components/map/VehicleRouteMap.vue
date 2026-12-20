@@ -6,6 +6,7 @@ import {hideBasemapLabels, useMapStyle} from '~/composables/useMapStyle'
 import {boundsOf} from '~/utils/vehicleDetail'
 import {extentToBounds} from '~/utils/mapBounds'
 import type {LngLatBoundsExtent} from '~/utils/joins/extent'
+import {routeTypeColor, routeTypeSwatches, type RouteColorMode} from '~/utils/gtfs'
 
 const props = withDefaults(
   defineProps<{
@@ -13,6 +14,8 @@ const props = withDefaults(
     stops: GeoJSON.FeatureCollection
     vehicle: { lng: number, lat: number, bearing: number | null } | null
     routeColor: string
+    /** GTFS route_type, for the by-type colour mode */
+    routeType?: number | null
     /** recent AVL fixes, oldest → newest, as [lon, lat] */
     trail?: LngLat[]
     /** keep the map centred on the vehicle as it moves */
@@ -22,7 +25,7 @@ const props = withDefaults(
     /** stopId to highlight and centre on */
     focusId?: string | null
   }>(),
-  {trail: () => [], follow: false, extent: null, focusId: null},
+  {routeType: null, trail: () => [], follow: false, extent: null, focusId: null},
 )
 
 const MAP_ID = 'vehicle-route-map'
@@ -32,10 +35,14 @@ const map = useMglMap(MAP_ID)
 const tools = useMapTools()
 const visibleLayers = reactive({ routeLine: true, stops: true, trail: true, vehicle: true })
 const hideStreetNames = () => hideBasemapLabels(map.map)
-const routeColorMode = ref<'official' | 'distinct'>('official')
+const routeColorMode = ref<RouteColorMode>('type')
+const colorMode = useColorMode()
+const mapTheme = computed(() => (colorMode.value === 'dark' ? 'dark' : 'light'))
 const displayRouteColor = computed(() =>
-  routeColorMode.value === 'distinct' ? '#2563eb' : props.routeColor,
+  routeColorMode.value === 'type' ? routeTypeColor(props.routeType, mapTheme.value) : props.routeColor,
 )
+const {t} = useI18n()
+const typeSwatches = computed(() => routeTypeSwatches([props.routeType], t, mapTheme.value))
 
 // maplibre doesn't observe its own container, so a splitter drag or any other
 // layout change that resizes this element without resizing the window leaves
@@ -260,6 +267,7 @@ watch(() => tools.activeTool.value, (active) => {
       :tools="tools"
       route-colors-available
       :route-color-mode="routeColorMode"
+      :route-type-swatches="typeSwatches"
       :layers="[
         { id: 'routeLine', label: $t('map.layer.routeLine'), enabled: visibleLayers.routeLine },
         { id: 'stops', label: $t('map.layer.stops'), enabled: visibleLayers.stops },

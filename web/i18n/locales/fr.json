@@ -485,8 +485,9 @@
     "clearMeasures": "Effacer les mesures",
     "measureHelp": "Cliquez sur la carte pour ajouter des points. Le rayon se termine après son deuxième point.",
     "officialColors": "Couleurs officielles des lignes",
-    "distinctColors": "Couleurs distinctes",
-    "distinctHelp": "Des couleurs distinctes aident à garder lisibles les lignes adjacentes.",
+    "typeColors": "Couleurs par type de véhicule",
+    "typeColorsHelp": "Bus, tramway, trolleybus et les autres modes ont chacun une couleur fixe.",
+    "otherRouteTypes": "Autres types",
     "noRecolor": "Cette carte n'affiche pas de tracés de lignes à recolorer.",
     "layer": {
       "routeLine": "Tracé de la ligne",

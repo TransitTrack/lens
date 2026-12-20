@@ -336,6 +336,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
         <div class="relative h-full min-w-0">
           <VehicleRouteMap
             route-color="#ff0000"
+            :route-type="gtfsRoute?.routeType"
             :line="line"
             :stops="stops"
             :vehicle="null"

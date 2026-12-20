@@ -20,6 +20,15 @@ describe('VehicleMap', () => {
     expect(wrapper.findAll('.mgl-symbol-feature-stub')).toHaveLength(fixtures.vehicles.length)
   })
 
+  it('writes each vehicle\'s number above its icon', async () => {
+    const wrapper = await mountSuspended(VehicleMap, { props: { vehicles: fixtures.vehicles }, ...withFeedContext() })
+    const icons = wrapper.findAllComponents({ name: 'MglSymbolLayer' }).find((c) => c.props('layerId') === 'vehicles-icons')!
+    expect(icons.props('layout')['text-field']).toEqual(['get', 'number'])
+    const source = wrapper.findAllComponents({ name: 'MglGeoJsonSource' }).find((c) => c.props('sourceId') === 'vehicles')!
+    expect(source.props('data').features.map((f: GeoJSON.Feature) => f.properties!.number))
+      .toEqual(fixtures.vehicles.map((v) => v.label || v.vehicleId))
+  })
+
   it('opens the in-place detail card for the clicked vehicle', async () => {
     const wrapper = await mountSuspended(VehicleMap, { props: { vehicles: fixtures.vehicles }, ...withFeedContext() })
     expect(wrapper.find('[data-testid="vehicle-card"]').exists()).toBe(false)

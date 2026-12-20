@@ -485,8 +485,9 @@
     "clearMeasures": "Wyczyść pomiary",
     "measureHelp": "Klikaj na mapie, aby dodawać punkty. Promień kończy się po drugim punkcie.",
     "officialColors": "Oficjalne kolory linii",
-    "distinctColors": "Wyraźnie różne kolory",
-    "distinctHelp": "Wyraźnie różne kolory pomagają zachować czytelność sąsiednich linii.",
+    "typeColors": "Kolory według typu pojazdu",
+    "typeColorsHelp": "Autobus, tramwaj, trolejbus i pozostałe środki transportu mają po jednym stałym kolorze.",
+    "otherRouteTypes": "Inne typy",
     "noRecolor": "Ta mapa nie rysuje przebiegów linii, które można przekolorować.",
     "layer": {
       "routeLine": "Przebieg linii",

@@ -11,7 +11,7 @@ import ValidationFindingsPanel from '~/components/explore/ValidationFindingsPane
 import VehicleRouteMap from '~/components/map/VehicleRouteMap.vue'
 import { useFeeds } from '~/composables/useFeeds'
 
-import type { LngLat } from '~/utils/gtfs'
+import { routeTypeColor, type LngLat } from '~/utils/gtfs'
 import { useSplitLayout } from '~/composables/useSplitLayout'
 
 const { t } = useI18n()
@@ -236,7 +236,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
     </template>
     <template #actions>
       <ValidationFindingsPanel :findings="findings" :loading="findingsLoading" />
-      <UBadge v-if="trip?.route?.routeShortName" :style="{ backgroundColor: ROUTE_ACCENT }">
+      <UBadge v-if="trip?.route?.routeShortName" :style="{ backgroundColor: routeTypeColor(trip.route.routeType, 'light'), color: '#fff' }">
         {{ trip.route.routeShortName }}
       </UBadge>
     </template>
@@ -444,6 +444,7 @@ const splitterItems = computed<SplitterItem[]>(() =>
             :stops="stops"
             :vehicle="null"
             :route-color="ROUTE_ACCENT"
+            :route-type="trip?.route?.routeType"
             :extent="extent"
             :focus-id="selectedStopId"
           />

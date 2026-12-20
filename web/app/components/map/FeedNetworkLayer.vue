@@ -11,6 +11,7 @@ import type {
   MapLayerMouseEvent,
   SymbolLayerSpecification,
 } from 'maplibre-gl'
+import type { RouteColorMode } from '~/utils/gtfs'
 
 const props = withDefaults(
   defineProps<{
@@ -22,13 +23,13 @@ const props = withDefaults(
     showRoutes?: boolean
     /** hide the stop dots (they can be noisy on a fleet map) */
     showStops?: boolean
-    /** use a deterministic palette instead of the feed-published route colours */
-    routeColorMode?: 'official' | 'distinct'
+    /** colour lines by vehicle type (bus, tram, trolleybus…) instead of the feed-published route colours */
+    routeColorMode?: RouteColorMode
     /** id of an existing layer to insert these below (e.g. a live marker layer
      * that must stay on top regardless of mount order) */
     before?: string
   }>(),
-  { dim: false, showRoutes: true, showStops: true, routeColorMode: 'official', before: undefined },
+  { dim: false, showRoutes: true, showStops: true, routeColorMode: 'type', before: undefined },
 )
 const emit = defineEmits<{
   clusterClick: [cluster: { id: number; center: LngLat }]
@@ -37,10 +38,15 @@ const emit = defineEmits<{
 const colorMode = useColorMode()
 
 const baseWidth = computed(() => (props.dim ? 1.5 : 2))
-const baseOpacity = computed(() => (props.dim ? 0.72 : 0.9))
+const baseOpacity = computed(() => (props.dim ? 0.85 : 0.9))
+
+const colorProperty = computed(() => {
+  if (props.routeColorMode === 'official') return 'color'
+  return colorMode.value === 'dark' ? 'typeColorDark' : 'typeColorLight'
+})
 
 const linePaint = computed<LineLayerSpecification['paint']>(() => ({
-  'line-color': ['get', props.routeColorMode === 'distinct' ? 'distinctColor' : 'color'],
+  'line-color': ['get', colorProperty.value],
   'line-width': baseWidth.value,
   'line-opacity': baseOpacity.value,
 }))
@@ -79,7 +85,7 @@ const routeLabelLayout = computed<SymbolLayerSpecification['layout']>(() => ({
 }))
 
 const routeLabelPaint = computed<SymbolLayerSpecification['paint']>(() => ({
-  'text-color': ['get', props.routeColorMode === 'distinct' ? 'distinctColor' : 'color'],
+  'text-color': ['get', colorProperty.value],
   'text-halo-color': colorMode.value === 'dark' ? '#0b0d0e' : '#ffffff',
   'text-halo-width': 1.4,
   'text-opacity': props.dim ? 0.75 : 1,

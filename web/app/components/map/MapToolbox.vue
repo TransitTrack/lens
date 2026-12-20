@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MapToolMode, MapTools } from '~/composables/useMapTools'
+import type { RouteColorMode, RouteTypeSwatch } from '~/utils/gtfs'
 
 export interface MapToolbarLayer {
   id: string
@@ -15,13 +16,21 @@ const props = withDefaults(
     layers?: MapToolbarLayer[]
     filtersAvailable?: boolean
     routeColorsAvailable?: boolean
-    routeColorMode?: 'official' | 'distinct'
+    routeColorMode?: RouteColorMode
+    /** legend shown under the by-type colour mode: the vehicle types this map draws */
+    routeTypeSwatches?: RouteTypeSwatch[]
   }>(),
-  { layers: () => [], filtersAvailable: false, routeColorsAvailable: false, routeColorMode: 'official' },
+  {
+    layers: () => [],
+    filtersAvailable: false,
+    routeColorsAvailable: false,
+    routeColorMode: 'type',
+    routeTypeSwatches: () => [],
+  },
 )
 const emit = defineEmits<{
   (e: 'update:layer', value: { id: string; enabled: boolean }): void
-  (e: 'update:routeColorMode', value: 'official' | 'distinct'): void
+  (e: 'update:routeColorMode', value: RouteColorMode): void
 }>()
 
 const hovered = ref(false)
@@ -206,15 +215,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </UButton>
           <UButton
             color="primary"
-            :variant="routeColorMode === 'distinct' ? 'solid' : 'soft'"
+            :variant="routeColorMode === 'type' ? 'solid' : 'soft'"
             block
             class="justify-start"
-            icon="i-lucide-swatch-book"
-            @click="emit('update:routeColorMode', 'distinct')"
+            icon="i-lucide-bus-front"
+            @click="emit('update:routeColorMode', 'type')"
           >
-            {{ $t('map.distinctColors') }}
+            {{ $t('map.typeColors') }}
           </UButton>
-          <p class="text-xs text-muted">{{ $t('map.distinctHelp') }}</p>
+          <p class="text-xs text-muted">{{ $t('map.typeColorsHelp') }}</p>
+          <ul
+            v-if="routeColorMode === 'type' && routeTypeSwatches.length"
+            class="space-y-1 pt-1"
+            :aria-label="$t('map.typeColors')"
+          >
+            <li v-for="swatch in routeTypeSwatches" :key="swatch.type ?? 'other'" class="flex items-center gap-2 text-xs">
+              <span class="h-0.75 w-5 shrink-0 rounded-full" :style="{ backgroundColor: swatch.color }" />
+              <span class="text-default">{{ swatch.label }}</span>
+            </li>
+          </ul>
         </template>
         <p v-else class="text-sm text-muted">{{ $t('map.noRecolor') }}</p>
       </div>

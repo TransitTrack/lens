@@ -31,7 +31,9 @@ describe('route type labels', () => {
   it('translates known types, collapses extended types and keeps unknown ones readable', () => {
     expect(routeTypeLabel(0, t)).toBe('Tramwaj')
     expect(routeTypeLabel(3, t)).toBe('Autobus')
-    expect(routeTypeLabel(700, t)).toBe('Kolej linowo-terenowa')
+    expect(routeTypeLabel(700, t)).toBe('Autobus')
+    expect(routeTypeLabel(800, t)).toBe('Trolejbus')
+    expect(routeTypeLabel(1400, t)).toBe('Kolej linowo-terenowa')
     expect(routeTypeLabel(1500, t)).toBe('Typ 1500')
     expect(routeTypeLabel(null, t)).toBe('—')
   })

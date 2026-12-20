@@ -11,6 +11,7 @@ import { hideBasemapLabels, useMapStyle } from '~/composables/useMapStyle'
 import { useFeedGeometry } from '~/composables/useFeedGeometry'
 import { extentToBounds } from '~/utils/mapBounds'
 import { isSignalLost } from '~/utils/vehicleSignal'
+import { routeTypeSwatches, type RouteColorMode } from '~/utils/gtfs'
 import type { LngLatBoundsExtent } from '~/utils/joins/extent'
 
 export interface SelectedRouteOverlay {
@@ -72,6 +73,14 @@ const emit = defineEmits<{
 const MAP_ID = 'vehicle-map'
 const mapStyle = useMapStyle()
 const colorMode = useColorMode()
+const networkTypeSwatches = computed(() =>
+  routeTypeSwatches(
+    networkLines.value.features.map((f) => (f.properties as { routeType: number | null }).routeType),
+    t,
+    colorMode.value === 'dark' ? 'dark' : 'light',
+  ),
+)
+
 // Halo/outline behind a marker's colored glyph, for contrast against the
 // basemap tiles (which already swap to a dark style with the app's color
 // mode). The dark value is a lighter neutral than `--map-popup-bg` (matches
@@ -106,12 +115,14 @@ const tools = useMapTools()
 const networkFeedCode = ref<string | null>(null)
 const visibleLayers = reactive({
   networkRoutes: true,
-  networkStops: true,
+  // Off by default: the whole network's stops only add clutter over the fleet. Selecting a vehicle shows
+  // its route's stops (`selectedTripStops`); the toolbox still turns the network stops on.
+  networkStops: false,
   selectedTripLine: true,
   selectedTripStops: true,
   vehicle: true,
 })
-const routeColorMode = ref<'official' | 'distinct'>('official')
+const routeColorMode = ref<RouteColorMode>('type')
 let networkArmed = false
 watch(
   () => map.isLoaded,
@@ -141,7 +152,7 @@ watch(
 const { lines: networkLines, stops: networkStops } = useFeedGeometry(
   computed(() => props.networkFeatures),
 )
-
+const { t } = useI18n()
 // Capture the agency extent once — the page's extent is a fresh object on
 // every data refresh and binding it live would snap the view back on each poll.
 const initialBounds = shallowRef(extentToBounds(props.extent))
@@ -275,6 +286,7 @@ const vehiclesGeoJson = computed<GeoJSON.FeatureCollection>(() => ({
         geometry: { type: 'Point', coordinates: [v.position.lon, v.position.lat] },
         properties: {
           vehicleId: v.vehicleId,
+          number: v.label || v.vehicleId,
           state,
           selected: v.vehicleId === props.selectedVehicleId,
           hasBearing,
@@ -703,7 +715,22 @@ watch(
             'icon-rotation-alignment': 'map',
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
+            // The vehicle number, above the arrow. It stays upright while the icon turns, and every
+            // vehicle keeps its number even where they crowd together.
+            'text-field': ['get', 'number'],
+            'text-font': ['noto_sans_bold'],
+            'text-size': ['case', ['get', 'selected'], 13, 11],
+            'text-anchor': 'bottom',
+            // In ems; the larger one clears the selected vehicle's halo.
+            'text-offset': ['case', ['get', 'selected'], ['literal', [0, -2.1]], ['literal', [0, -1.1]]],
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
             visibility: visibleLayers.vehicle ? 'visible' : 'none',
+          }"
+          :paint="{
+            'text-color': colorMode.value === 'dark' ? '#f8fafc' : '#0f172a',
+            'text-halo-color': markerContrastColor,
+            'text-halo-width': 1.6,
           }"
           @click="onVehicleClick"
         />
@@ -773,6 +800,7 @@ watch(
       :tools="tools"
       route-colors-available
       :route-color-mode="routeColorMode"
+      :route-type-swatches="networkTypeSwatches"
       :layers="[
         {
           id: 'networkRoutes',

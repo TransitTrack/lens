@@ -17,6 +17,7 @@ class MockCanvasRenderingContext2D {
   arc() {}
   fill() {}
   stroke() {}
+  fillRect() {}
   save() {}
   restore() {}
   translate() {}
