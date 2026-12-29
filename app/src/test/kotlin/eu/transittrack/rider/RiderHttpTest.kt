@@ -100,6 +100,7 @@ class RiderHttpTest(
 
         assertThat(response.header("Access-Control-Allow-Origin")).isEqualTo("*")
         assertThat(response.header("Access-Control-Allow-Credentials")).isNull()
+        assertThat(response.header("Access-Control-Expose-Headers")).isEqualTo("Date")
     }
 
     @Test

@@ -20,6 +20,8 @@ class RiderWebConfiguration : WebMvcConfigurer {
             .addMapping("/rider/**")
             .allowedOrigins("*")
             .allowedMethods("GET")
+            // The server's clock: vehicle positions are dated by it, and a phone's own clock can be wrong.
+            .exposedHeaders("Date")
             .maxAge(CORS_MAX_AGE_SEC)
     }
 
