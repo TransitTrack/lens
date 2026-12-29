@@ -268,3 +268,36 @@ Renders one Deployment + one Service, both no-ops when `frontend.enabled` is
 `false`. `backendUrl` only needs setting explicitly if the dashboard should
 point somewhere other than this chart's own `api` role (e.g. a backend
 running outside the cluster, or in a different namespace/release).
+
+## 8. Rider sites (optional)
+
+The passengers' websites, one image per agency (`rider/`, see [rider-app.md](rider-app.md)). Each is also **the only
+public way to the rider API**: put these on the internet, not the backend or the dashboard.
+
+```bash
+docker build --build-arg AGENCY=stpt --build-context transittrack-shared=web-shared -t lens-rider-stpt:local rider/
+docker run -p 8082:80 -e BACKEND_URL=http://your-backend:8080 lens-rider-stpt:local
+```
+
+- Only `/rider/v1/` is passed on, and only to read. `/api`, `/graphql`, `/graphiql`, `/gtfs-rt` and `/actuator` are `404`.
+- Each address may ask 100 times a second, with bursts of 200, and then gets `429`. A phone asks about every 15 s, so
+  that is about 1,500 phones behind one address.
+- **`TRUSTED_PROXY_CIDR`** is where the ingress sends from (default `127.0.0.1/32`). Only from there is
+  `X-Forwarded-For` believed. If it doesn't match, all riders share one limit.
+- The access log has neither addresses nor queries, because the stops asked about tell roughly where someone is. The
+  same must hold for the ingress in front of it.
+
+In the Helm chart, off by default:
+
+```yaml
+rider:
+  enabled: true
+  trustedProxyCidr: 10.0.0.0/8
+  sites:
+    - agency: stpt
+      image: ghcr.io/<owner>/<repo>-rider-stpt:1.2.3
+      replicaCount: 2
+```
+
+This renders a Deployment and a Service `lens-rider-<agency>` for each site. The chart has no Ingress: route each
+agency's domain to its Service, with `https`.

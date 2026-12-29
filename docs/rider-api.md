@@ -68,4 +68,6 @@ riders.
 
 Only `/rider/`. `/api/`, `/graphql`, `/graphiql`, `/gtfs-rt/` and `/actuator/` are for dispatchers and operators and
 must not be reachable from the rider host. The API allows any origin to read (`GET`, no credentials) and has no rate
-limit of its own: the public host must add one.
+limit of its own: the public host adds one.
+
+That host is the image in `rider/`, one per agency: see [deployment](deployment.md#8-rider-sites-optional).
