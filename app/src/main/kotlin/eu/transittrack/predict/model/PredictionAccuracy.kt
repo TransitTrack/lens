@@ -163,6 +163,13 @@ object PredictionAccuracyTable : RowTable<PredictionAccuracy>("prediction_accura
     }
 }
 
+/** The error of the earliest tenth of vehicles predicted [horizonSec] ahead or less, down to the previous bin. */
+data class EarlyError(
+    val horizonSec: Int,
+    val sampleCount: Long,
+    val p10ErrorSec: Double,
+)
+
 @Repository
 @Transactional
 class PredictionAccuracyRepository {
@@ -229,6 +236,33 @@ class PredictionAccuracyRepository {
                 }
             } ?: emptyList()
     }
+
+    /**
+     * How early vehicles come, per lead-time bin: the earliest tenth of `error_sec` (actual minus predicted, so
+     * negative means early).
+     */
+    fun earlyErrors(
+        feedCode: String,
+        algorithm: PredictionAlgorithm,
+        since: Instant,
+    ): List<EarlyError> =
+        TransactionManager
+            .current()
+            .exec(
+                EARLY_ERRORS_SQL,
+                listOf(
+                    PredictionAccuracyTable.feedCode.columnType to feedCode,
+                    PredictionAccuracyTable.algorithm.columnType to algorithm,
+                    PredictionAccuracyTable.createdAt.columnType to since,
+                ),
+                StatementType.SELECT,
+            ) { rs ->
+                buildList {
+                    while (rs.next()) {
+                        add(EarlyError(rs.getInt("horizonSec"), rs.getLong("sampleCount"), rs.getDouble("p10ErrorSec")))
+                    }
+                }
+            } ?: emptyList()
 
     fun findRecentByFeedAndAlgorithm(
         feedCode: String,
@@ -330,6 +364,16 @@ class PredictionAccuracyRepository {
         const val COHORT = "vehicle_id, trip_row_id, stop_path_index, horizon_sec, predicted_at, produced_at, actual_ts"
 
         // Raw SQL: CTEs, window functions, aggregate FILTER clauses, percentile_cont ... WITHIN GROUP and GROUPING SETS have no Exposed DSL form.
+        const val EARLY_ERRORS_SQL = """
+            select horizon_sec as "horizonSec", count(*) as "sampleCount",
+                   percentile_cont(0.10) within group (order by error_sec) as "p10ErrorSec"
+            from prediction_accuracy
+            where feed_code = ? and algorithm = ? and created_at > ?
+              and horizon_sec is not null and error_sec is not null
+            group by horizon_sec
+            order by horizon_sec
+        """
+
         const val AGGREGATE_ACCURACY_SQL = """
             with ranked as (
                 select algorithm, horizon_sec, error_sec, abs_error_sec, confidence_sec,
