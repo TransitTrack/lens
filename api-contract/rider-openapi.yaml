@@ -1,0 +1,415 @@
+openapi: 3.1.0
+info:
+  title: TransitTrack rider API
+  version: 1.0.0
+  description: 'Public, read-only API for the rider app. Installed apps are updated late, so within v1 fields may only
+    be added: never removed, renamed or given another meaning. An agency answers only when it is listed in
+    transittrack.rider.feeds.'
+servers:
+- url: http://localhost:8080/rider/v1
+tags:
+- name: Network
+- name: Departures
+- name: Vehicles
+paths:
+  /{feedCode}/network:
+    get:
+      operationId: riderNetwork
+      tags:
+      - Network
+      summary: The agency with all its lines and stops, for search and nearby stops on the phone. Changes only with the
+        timetable; revalidate with If-None-Match.
+      parameters:
+      - $ref: '#/components/parameters/FeedCode'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiderNetwork'
+        '404':
+          $ref: '#/components/responses/Error404'
+  /{feedCode}/geometry:
+    get:
+      operationId: riderGeometry
+      tags:
+      - Network
+      summary: 'Line shapes for the map as a gzip-compressed GeoJSON FeatureCollection, simplified to about 3 m. Each
+        feature has a `kind` property: `pattern` or `stop`. Revalidate with If-None-Match.'
+      parameters:
+      - $ref: '#/components/parameters/FeedCode'
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/geo+json:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/Error404'
+  /{feedCode}/routes/{routeId}:
+    get:
+      operationId: riderRoute
+      tags:
+      - Network
+      summary: The ordered stops of every variant of one line, the most frequent variant first.
+      parameters:
+      - $ref: '#/components/parameters/FeedCode'
+      - name: routeId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiderRouteDetail'
+        '404':
+          $ref: '#/components/responses/Error404'
+  /{feedCode}/departures:
+    get:
+      operationId: riderDepartures
+      tags:
+      - Departures
+      summary: Next departures of the given platforms, live predictions merged with the timetable, earliest first. Covers
+        90 minutes, plus the next departure within 24 hours of every line that has none in that time.
+      parameters:
+      - $ref: '#/components/parameters/FeedCode'
+      - name: stopIds
+        in: query
+        required: true
+        description: Platform stop ids, comma separated.
+        explode: false
+        schema:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: string
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiderDepartures'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+  /{feedCode}/vehicles:
+    get:
+      operationId: riderVehicles
+      tags:
+      - Vehicles
+      summary: Vehicles in service on the given lines that reported recently.
+      parameters:
+      - $ref: '#/components/parameters/FeedCode'
+      - name: routeIds
+        in: query
+        required: true
+        description: Route ids, comma separated.
+        explode: false
+        schema:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: string
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RiderVehicle'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+components:
+  parameters:
+    FeedCode:
+      name: feedCode
+      in: path
+      required: true
+      description: The agency's feed code.
+      schema:
+        type: string
+  schemas:
+    RiderNetwork:
+      type: object
+      properties:
+        agencyName:
+          type: string
+        timeZone:
+          type: string
+          description: IANA time zone all times are shown in.
+        revisionId:
+          type: string
+          description: Identifies the timetable this network belongs to.
+        minAppVersion:
+          type: string
+          description: Oldest app version that still works with this API.
+        routes:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderRoute'
+        stops:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderStop'
+      required:
+      - agencyName
+      - timeZone
+      - revisionId
+      - minAppVersion
+      - routes
+      - stops
+    RiderRoute:
+      type: object
+      properties:
+        routeId:
+          type: string
+        shortName:
+          type: string
+          description: The line number riders know; the long name or the id when the timetable has none.
+        longName:
+          anyOf:
+          - type: string
+          - type: 'null'
+        type:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+          description: GTFS route_type.
+        color:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Hex colour without '#', as published.
+        textColor:
+          anyOf:
+          - type: string
+          - type: 'null'
+      required:
+      - routeId
+      - shortName
+    RiderStop:
+      type: object
+      description: A stop as riders know it, with the platforms that make it up.
+      properties:
+        id:
+          type: string
+          description: The smallest platform stop id of the group.
+        name:
+          type: string
+        platforms:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderPlatform'
+      required:
+      - id
+      - name
+      - platforms
+    RiderPlatform:
+      type: object
+      properties:
+        stopId:
+          type: string
+        lat:
+          type: number
+          format: double
+        lon:
+          type: number
+          format: double
+        code:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Platform code shown on the ground.
+        routeIds:
+          type: array
+          items:
+            type: string
+      required:
+      - stopId
+      - lat
+      - lon
+      - routeIds
+    RiderRouteDetail:
+      type: object
+      properties:
+        routeId:
+          type: string
+        patterns:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderPattern'
+      required:
+      - routeId
+      - patterns
+    RiderPattern:
+      type: object
+      properties:
+        directionId:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+        headsign:
+          anyOf:
+          - type: string
+          - type: 'null'
+        tripCount:
+          type: integer
+          format: int32
+        stopIds:
+          type: array
+          items:
+            type: string
+      required:
+      - tripCount
+      - stopIds
+    RiderDepartures:
+      type: object
+      properties:
+        serverTime:
+          type: string
+          description: ISO-8601 instant the answer was made; count down from this, not from the phone's clock.
+        departures:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderDeparture'
+        unknownStopIds:
+          type: array
+          description: Requested platforms that are not in the current timetable.
+          items:
+            type: string
+      required:
+      - serverTime
+      - departures
+      - unknownStopIds
+    RiderDeparture:
+      type: object
+      properties:
+        stopId:
+          type: string
+        routeId:
+          type: string
+        tripId:
+          type: string
+        directionId:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+        headsign:
+          anyOf:
+          - type: string
+          - type: 'null'
+        expectedAt:
+          type: string
+          description: ISO-8601 instant. Predicted when `live`, else the timetable time.
+        scheduledAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO-8601 instant of the timetable, null when the trip has no clock time here.
+        live:
+          type: boolean
+          description: Whether a vehicle was seen running this trip.
+        reportedAt:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: ISO-8601 instant of the vehicle's last report behind a live time.
+        marginSec:
+          type: integer
+          format: int32
+          description: How much earlier than `expectedAt` to be at the stop, so that about 9 of 10 vehicles are caught.
+      required:
+      - stopId
+      - routeId
+      - tripId
+      - expectedAt
+      - live
+      - marginSec
+    RiderVehicle:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: The number painted on the vehicle, when known.
+        routeId:
+          type: string
+        directionId:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+        headsign:
+          anyOf:
+          - type: string
+          - type: 'null'
+        lat:
+          type: number
+          format: double
+        lon:
+          type: number
+          format: double
+        bearing:
+          anyOf:
+          - type: number
+            format: double
+          - type: 'null'
+        reportedAt:
+          type: string
+          description: ISO-8601 instant of the position.
+      required:
+      - id
+      - routeId
+      - lat
+      - lon
+      - reportedAt
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+      required:
+      - title
+      - status
+  responses:
+    Error400:
+      description: Invalid parameters.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Error404:
+      description: Unknown or not public agency, or unknown line.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

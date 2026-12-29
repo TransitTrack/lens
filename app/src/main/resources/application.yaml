@@ -215,6 +215,11 @@ transittrack:
       prediction-hours: 6
       accuracy-days: 30
       sweep-cron: "0 15 * * * *"
+  rider:
+    # Agencies served to riders at /rider/v1/{code}. Everything listed here becomes public on the rider host;
+    # a feed that isn't listed answers 404. Example: feeds: { stpt: { min-app-version: "1.0.0" } }
+    feeds: {}
+    live-cache-ttl: 5s
   cache:
     # AVL match read cache (Caffeine, heap-only). See eu.transittrack.avl.match.cache.AvlCaches.
     ttl: 60m

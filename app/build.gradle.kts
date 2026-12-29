@@ -447,20 +447,55 @@ openApiValidate {
     )
 }
 
-// The generated API is compiled with the application; it is not checked into source control.
+// The rider app's public API has its own contract, versioned apart from the dispatcher API because installed apps
+// are updated late. Same generator, own packages.
+val riderContract = rootProject.layout.projectDirectory.file("api-contract/rider-openapi.yaml")
+
+val openApiGenerateRider =
+    tasks.register<org.openapitools.generator.gradle.plugin.tasks.GenerateTask>("openApiGenerateRider") {
+        group = "openapi tools"
+        generatorName.set("kotlin-spring")
+        cleanupOutput.set(true)
+        inputSpec.set(riderContract.asFile.absolutePath)
+        outputDir.set(
+            layout.buildDirectory
+                .dir("generated/rider-openapi")
+                .get()
+                .asFile.absolutePath,
+        )
+        apiPackage.set("eu.transittrack.rider.generated.api")
+        modelPackage.set("eu.transittrack.rider.generated.model")
+        configOptions.set(openApiGenerate.configOptions)
+    }
+
+val openApiValidateRider =
+    tasks.register<org.openapitools.generator.gradle.plugin.tasks.ValidateTask>("openApiValidateRider") {
+        group = "openapi tools"
+        inputSpec.set(riderContract.asFile.absolutePath)
+    }
+
+// The generated APIs are compiled with the application; they are not checked into source control.
 kotlin.sourceSets.named("main") {
     kotlin.srcDir(layout.buildDirectory.dir("generated/openapi/src/main/kotlin/eu/transittrack/rest/generated"))
+    kotlin.srcDir(layout.buildDirectory.dir("generated/rider-openapi/src/main/kotlin/eu/transittrack/rider/generated"))
 }
 
-tasks.matching { it.name == "kaptGenerateStubsKotlin" }.configureEach { dependsOn(tasks.named("openApiGenerate")) }
-tasks.named("compileKotlin") { dependsOn(tasks.named("openApiGenerate")) }
+tasks.matching { it.name == "kaptGenerateStubsKotlin" }.configureEach {
+    dependsOn(tasks.named("openApiGenerate"), openApiGenerateRider)
+}
+tasks.named("compileKotlin") { dependsOn(tasks.named("openApiGenerate"), openApiGenerateRider) }
 
-tasks.named("check") { dependsOn(tasks.named("openApiValidate")) }
+tasks.named("check") { dependsOn(tasks.named("openApiValidate"), openApiValidateRider) }
 
-// Serves the REST contract as a static resource at /api/v1/openapi.yaml (classpath:/static), so the
+// Serves the REST contract as a static resource at /api/v1/openapi.yaml (classpath:/static), and the rider
+// contract at /rider/v1/openapi.yaml, so the
 // web app's API reference always shows the spec of the backend it talks to.
 tasks.named<ProcessResources>("processResources") {
     from(rootProject.layout.projectDirectory.file("api-contract/openapi.yaml")) {
         into("static/api/v1")
+    }
+    from(riderContract) {
+        into("static/rider/v1")
+        rename { "openapi.yaml" }
     }
 }

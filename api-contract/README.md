@@ -3,6 +3,10 @@
 `openapi.yaml` is the versioned contract of the REST API (server base `/api/v1`). The server
 interfaces and the browser client are generated from it; the server implements every operation.
 
+`rider-openapi.yaml` is a second, separate contract: the public, read-only API of the rider app (server base
+`/rider/v1`). Installed apps are updated late, so within `v1` its fields may only be added. The rest of this page
+is about `openapi.yaml`.
+
 ## Resources are flat
 
 A response carries the resource's own fields and the **ids** of what it relates to. There is no
@@ -41,7 +45,7 @@ Embedded value objects (a report's `match`, positions, extents) stay inline.
 
 ## Consistency check
 
-Run `python3 api-contract/validate.py` from the repository root (requires PyYAML). It checks YAML
+Run `python3 api-contract/validate.py` from the repository root (requires PyYAML). For both contracts it checks YAML
 parsing, local references, path parameters, unique operation ids and parameters. It is a focused
 consistency check, not a complete OpenAPI 3.1 validator or a conformance test; `:app:openApiValidate`
 runs as part of `:app:check`.
@@ -49,7 +53,8 @@ runs as part of `:app:check`.
 ## Generated code
 
 The `:app` Gradle module uses OpenAPI Generator's `kotlin-spring` generator (Spring Boot 4,
-interface-only). Generated Kotlin is written to `app/build/generated/openapi` and compiled with the
+interface-only). Generated Kotlin is written to `app/build/generated/openapi` (rider contract:
+`app/build/generated/rider-openapi`) and compiled with the
 application; do not edit or commit it.
 
 ```sh
