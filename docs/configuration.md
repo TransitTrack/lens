@@ -219,6 +219,15 @@ Per-feed `prediction-algorithms` is set in `transittrack.feed.feeds[].avl` —
 see §1. The configuration-class master-switch default is `false`; the table
 above reflects the shipped `application.yaml`, which explicitly enables it.
 
+### Rider API — `transittrack.rider`
+
+What is served publicly at `/rider/v1`; see [rider-api.md](rider-api.md).
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `feeds.<code>.min-app-version` | `1.0.0` | Oldest app version that still works. **Listing a feed here publishes it**; a feed that isn't listed answers `404` |
+| `live-cache-ttl` | `5s` | How long an agency's live data is reused between requests |
+
 ---
 
 ## 7. Read cache — `transittrack.cache`
