@@ -1,16 +1,21 @@
 package eu.transittrack.rider
 
+import java.util.zip.GZIPInputStream
 import kotlin.test.Test
 
 import assertk.assertThat
+import assertk.assertions.contains
 import assertk.assertions.containsExactlyInAnyOrder
+import assertk.assertions.doesNotContain
 import assertk.assertions.isEqualTo
 import assertk.assertions.isNull
+import assertk.assertions.isSameInstanceAs
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
@@ -19,6 +24,8 @@ import eu.transittrack.gtfs.download.FeedDownloader
 import eu.transittrack.gtfs.feed.FeedInput
 import eu.transittrack.gtfs.feed.GtfsFeedService
 import eu.transittrack.gtfs.ingest.IngestionService
+import eu.transittrack.gtfs.model.RouteRepository
+import eu.transittrack.gtfs.revision.RevisionDerivedRowsChangedEvent
 import eu.transittrack.gtfs.support.FixtureDownloader
 import eu.transittrack.support.PostgresPerClassTest
 
@@ -33,6 +40,8 @@ class RiderNetworkServiceTest(
     @Autowired val gate: RiderFeedGate,
     @Autowired val feedService: GtfsFeedService,
     @Autowired val ingestion: IngestionService,
+    @Autowired val routes: RouteRepository,
+    @Autowired val events: ApplicationEventPublisher,
 ) : PostgresPerClassTest() {
     @TestConfiguration(proxyBeanMethods = false)
     class Stub {
@@ -82,5 +91,33 @@ class RiderNetworkServiceTest(
     @Test
     fun `an unknown route is null`() {
         assertThat(service.route(gate.open("g"), "nope")).isNull()
+    }
+
+    private fun geometry(): String = GZIPInputStream(service.geometry(gate.open("g")).inputStream()).bufferedReader().readText()
+
+    @Test
+    fun `geometry has the lines and stops of the network and no others`() {
+        val revisionId = gate.open("g").revisionId
+        assertThat(geometry()).contains("\"routeId\":\"RA\"")
+        assertThat(geometry()).contains("\"stopId\":\"S1\"")
+
+        val route = routes.findByRouteId(revisionId, "RA")!!
+        try {
+            routes.save(route.apply { hidden = true })
+            events.publishEvent(RevisionDerivedRowsChangedEvent(revisionId))
+
+            assertThat(geometry()).doesNotContain("RA")
+            assertThat(geometry()).doesNotContain("S1")
+        } finally {
+            routes.save(route.apply { hidden = false })
+            events.publishEvent(RevisionDerivedRowsChangedEvent(revisionId))
+        }
+    }
+
+    @Test
+    fun `geometry is built once per timetable`() {
+        val feed = gate.open("g")
+
+        assertThat(service.geometry(feed)).isSameInstanceAs(service.geometry(feed))
     }
 }

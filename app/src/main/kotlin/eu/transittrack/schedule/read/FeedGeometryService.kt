@@ -26,15 +26,19 @@ class FeedGeometryService(
     private val stops: StopRepository,
     private val resolver: RevisionResolver,
 ) {
+    /** Everything in the feed, or only the routes and stops whose ids [showRoute] and [showStop] accept. */
     fun feedGeometry(
         feedCode: String,
         revisionId: String?,
+        showRoute: (String) -> Boolean = { true },
+        showStop: (String) -> Boolean = { true },
     ): String {
         val rev = resolver.resolve(feedCode, revisionId)
         val routesById = routes.findByRevisionId(rev).associateBy { it.routeId }
 
         val lines =
             patterns.findByRevisionId(rev).mapNotNull { p ->
+                if (!showRoute(p.routeId)) return@mapNotNull null
                 val coords = simplify(p.geometry?.coordinates.orEmpty(), SIMPLIFY_TOLERANCE_DEG)
                 if (coords.size < 2) return@mapNotNull null
                 val route = routesById[p.routeId]
@@ -57,6 +61,7 @@ class FeedGeometryService(
 
         val points =
             stops.findByRevisionId(rev).mapNotNull { s ->
+                if (!showStop(s.stopId)) return@mapNotNull null
                 val lat = s.stopLat ?: return@mapNotNull null
                 val lon = s.stopLon ?: return@mapNotNull null
                 if ((s.locationType ?: 0) != 0 || !validPosition(lon, lat)) return@mapNotNull null

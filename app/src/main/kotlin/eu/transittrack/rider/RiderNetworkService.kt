@@ -1,6 +1,7 @@
 package eu.transittrack.rider
 
 import java.time.ZoneId
+import java.util.Base64
 
 import com.github.benmanes.caffeine.cache.Caffeine
 import org.springframework.stereotype.Service
@@ -22,6 +23,7 @@ import eu.transittrack.rider.generated.model.RiderStop
 import eu.transittrack.schedule.model.StopPathRepository
 import eu.transittrack.schedule.model.TripPattern
 import eu.transittrack.schedule.model.TripPatternRepository
+import eu.transittrack.schedule.read.FeedGeometryService
 
 /** Lines and stops of an agency, as the phone keeps them for search and nearby stops. */
 @Service
@@ -32,10 +34,15 @@ class RiderNetworkService(
     private val stops: StopRepository,
     private val patterns: TripPatternRepository,
     private val stopPaths: StopPathRepository,
+    private val feedGeometry: FeedGeometryService,
 ) {
     private val networks = Caffeine.newBuilder().maximumSize(50).build<RiderFeed, RiderNetwork>(::load)
+    private val geometries = Caffeine.newBuilder().maximumSize(50).build<RiderFeed, ByteArray>(::loadGeometry)
 
     fun network(feed: RiderFeed): RiderNetwork = networks.get(feed)
+
+    /** Line shapes and stops for the map, as gzipped GeoJSON. */
+    fun geometry(feed: RiderFeed): ByteArray = geometries.get(feed)
 
     /** `null` when the line isn't in the timetable. */
     fun route(
@@ -67,7 +74,19 @@ class RiderNetworkService(
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     fun onRevisionDerivedRowsChanged(
         @Suppress("unused") event: RevisionDerivedRowsChangedEvent,
-    ) = networks.invalidateAll()
+    ) {
+        networks.invalidateAll()
+        geometries.invalidateAll()
+    }
+
+    /** Shows exactly what the network lists, so hidden lines and stops stay private. */
+    private fun loadGeometry(feed: RiderFeed): ByteArray {
+        val network = network(feed)
+        val routeIds = network.routes.map { it.routeId }.toSet()
+        val stopIds = network.stops.flatMap { stop -> stop.platforms.map { it.stopId } }.toSet()
+        val encoded = feedGeometry.feedGeometry(feed.code, feed.revisionId.toString(), routeIds::contains, stopIds::contains)
+        return Base64.getDecoder().decode(encoded)
+    }
 
     private fun load(feed: RiderFeed): RiderNetwork {
         val agency = agencies.findByRevisionId(feed.revisionId)

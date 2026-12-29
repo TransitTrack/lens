@@ -94,19 +94,34 @@ fun mergeDepartures(
     now: Instant,
     margins: MarginTable,
 ): List<Departure> {
+    // Stop path i ends at stop i, so a vehicle on it has passed stop i - 1.
+    val passedByVehicle =
+        live.positions.values
+            .groupBy({ it.tripRowId }, { (it.stopPathIndex ?: 0) - 1 })
+            .mapValues { (_, indexes) -> indexes.max() }
+    val passedStops = live.passes.groupBy({ it.first }, { it.second }).mapValues { (_, indexes) -> indexes.max() }
+
+    // Waiting at the terminus a little past the sign counts as having passed stop 0, so only the next stop proves it left.
+    fun covers(
+        passed: Int?,
+        stopPathIndex: Int,
+    ) = passed != null && passed >= maxOf(stopPathIndex, 1)
+
+    fun gone(call: TimetableCall) =
+        covers(passedByVehicle[call.tripRowId], call.stopPathIndex) || covers(passedStops[call.tripRowId], call.stopPathIndex)
+
+    // A late vehicle with this trip next in its block keeps predicting it after another vehicle took the trip over.
+    fun takenOver(prediction: LivePrediction) =
+        live.positions[prediction.vehicleId]?.tripRowId != prediction.tripRowId &&
+            covers(passedByVehicle[prediction.tripRowId], prediction.stopPathIndex)
+
     val predictions =
         live.predictions
+            .filterNot(::takenOver)
             .groupBy { it.tripRowId to it.stopPathIndex }
             .mapValues { (key, candidates) ->
                 pickTripPredictor(candidates, key.first, { it.vehicleId }, { it.reportedAt }) { live.positions[it]?.tripRowId }
             }
-    val furthestIndex =
-        live.positions.values
-            .groupBy({ it.tripRowId }, { it.stopPathIndex ?: 0 })
-            .mapValues { (_, indexes) -> indexes.max() }
-
-    fun gone(call: TimetableCall) =
-        (call.tripRowId to call.stopPathIndex) in live.passes || (furthestIndex[call.tripRowId] ?: 0) > call.stopPathIndex
 
     val departures =
         calls.flatMap { call ->

@@ -115,6 +115,51 @@ class DepartureMergerTest {
         assertThat(merge(listOf(call("08:05")), approaching).single().expectedAt).isEqualTo(local(monday, "08:05"))
     }
 
+    /** Matching never reports a vehicle on stop path 0, and one standing a few metres past the sign has "passed" stop 0. */
+    @Test
+    fun `a bus waiting at its first stop does not hide the departure`() {
+        val waiting = LiveSnapshot(emptyList(), mapOf("bus" to TripPosition(1, 1)), setOf(1L to 0))
+
+        val departure = merge(listOf(call("08:05", index = 0)), waiting).single()
+
+        assertThat(departure.live).isFalse()
+        assertThat(departure.expectedAt).isEqualTo(local(monday, "08:05"))
+    }
+
+    @Test
+    fun `a bus that reached the second stop has left the first`() {
+        val seenAtSecond = LiveSnapshot(emptyList(), emptyMap(), setOf(1L to 1))
+        val seenBeyond = LiveSnapshot(emptyList(), mapOf("bus" to TripPosition(1, 2)), emptySet())
+
+        for (live in listOf(seenAtSecond, seenBeyond)) {
+            assertThat(merge(listOf(call("08:05", index = 0)), live)).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a trip already past the stop is not live from the vehicle due to run it next`() {
+        val snapshot =
+            LiveSnapshot(
+                listOf(prediction(local(monday, "08:06"), vehicle = "next")),
+                mapOf("running" to TripPosition(1, 3), "next" to TripPosition(99, 4)),
+                setOf(1L to 2),
+            )
+
+        assertThat(merge(listOf(call("08:05")), snapshot)).isEmpty()
+    }
+
+    @Test
+    fun `a vehicle running the trip after another one passed is still live`() {
+        val snapshot =
+            LiveSnapshot(
+                listOf(prediction(local(monday, "08:06"), vehicle = "second")),
+                mapOf("second" to TripPosition(1, 2)),
+                setOf(1L to 2),
+            )
+
+        assertThat(merge(listOf(call("08:05")), snapshot).single().live).isTrue()
+    }
+
     @Test
     fun `today's passed trip doesn't hide tomorrow's`() {
         val passed = LiveSnapshot(emptyList(), emptyMap(), setOf(1L to 2))

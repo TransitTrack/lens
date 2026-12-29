@@ -1,7 +1,5 @@
 package eu.transittrack.rider
 
-import java.util.Base64
-
 import org.springframework.core.io.ByteArrayResource
 import org.springframework.core.io.Resource
 import org.springframework.http.CacheControl
@@ -26,7 +24,6 @@ import eu.transittrack.rider.generated.model.RiderDepartures
 import eu.transittrack.rider.generated.model.RiderNetwork
 import eu.transittrack.rider.generated.model.RiderRouteDetail
 import eu.transittrack.rider.generated.model.RiderVehicle
-import eu.transittrack.schedule.read.FeedGeometryService
 
 /** The public, read-only API of the rider app (`api-contract/rider-openapi.yaml`). */
 @RestController
@@ -35,7 +32,6 @@ import eu.transittrack.schedule.read.FeedGeometryService
 class RiderRestController(
     private val gate: RiderFeedGate,
     private val networks: RiderNetworkService,
-    private val geometry: FeedGeometryService,
     private val departures: DepartureService,
     private val vehicles: RiderVehicleService,
 ) : NetworkApi,
@@ -53,8 +49,7 @@ class RiderRestController(
     ): ResponseEntity<RiderRouteDetail> = found(networks.route(gate.open(feedCode), routeId)) { it }
 
     override fun riderGeometry(feedCode: String): ResponseEntity<Resource> {
-        val feed = gate.open(feedCode)
-        val gzipped = Base64.getDecoder().decode(geometry.feedGeometry(feed.code, feed.revisionId.toString()))
+        val gzipped = networks.geometry(gate.open(feedCode))
         return ResponseEntity
             .ok()
             .cacheControl(CacheControl.noCache())

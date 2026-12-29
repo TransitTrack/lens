@@ -10,7 +10,7 @@ feed for dispatchers doesn't publish it.
 | Path | Returns | Caching |
 | --- | --- | --- |
 | `/network` | Agency, time zone, lines, stops with their platforms | `ETag`, revalidate |
-| `/geometry` | Line shapes, gzipped GeoJSON | `ETag`, revalidate |
+| `/geometry` | Shapes of the lines and stops in `/network`, gzipped GeoJSON | `ETag`, revalidate |
 | `/routes/{routeId}` | Variants of a line with their stops | `ETag` |
 | `/departures?stopIds=a,b` | Next departures of 1–30 platforms | `no-store` |
 | `/vehicles?routeIds=a,b` | Vehicles in service on 1–20 lines | `no-store` |
@@ -32,6 +32,8 @@ algorithm), using the services of yesterday, today and tomorrow:
   passed. It disappears 90 s after its predicted time.
 - A timetable row is left out once its time has passed, or when its vehicle was seen passing the stop or is
   already beyond it.
+- At the first stop only reaching the second one proves the vehicle left: vehicles wait a little past the sign. A bus
+  that leaves its terminus early therefore stays listed until its timetable time or the second stop.
 - The time is the arrival, or the departure at the first stop of a trip. Last stops and stops without boarding
   aren't departures, and hidden lines are left out.
 - The list covers 90 minutes. A line with nothing in that time gets its next departure within 24 hours.
@@ -58,7 +60,7 @@ measured ones. Computed from the earlier days and replayed on 2026-12-20 and 202
 
 ## Load
 
-The timetable of a platform stays in memory until the revision changes. Live data is read once per agency and
+The network, the line shapes and the timetable of a platform stay in memory until the revision changes. Live data is read once per agency and
 reused for `live-cache-ttl`, whatever stops riders ask about, so the database load doesn't grow with the number of
 riders.
 
