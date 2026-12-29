@@ -143,7 +143,64 @@ class ScheduleTimeRepository : RevisionScopedRepository<ScheduleTime>(ScheduleTi
                     (ScheduleTimeTable.stopPathIndex eq stopPathIndex) and
                     (TripTable.frequencyBased.isNull() or (TripTable.frequencyBased eq false))
             }.map { ServiceStopTime(it[ScheduleTimeTable.arrivalSec], it[ScheduleTimeTable.departureSec], it[TripTable.serviceId]) }
+
+    /** Every trip's scheduled time at any of [stopIds], frequency-based trips included. */
+    fun findCallsAtStops(
+        revisionId: Long,
+        stopIds: Collection<String>,
+    ): List<StopCallRow> =
+        StopPathTable
+            .join(TripPatternTable, JoinType.INNER, onColumn = StopPathTable.tripPatternId, otherColumn = TripPatternTable.id)
+            .join(TripTable, JoinType.INNER, onColumn = TripPatternTable.id, otherColumn = TripTable.tripPatternId) {
+                TripTable.revisionId eq StopPathTable.revisionId
+            }.join(ScheduleTimeTable, JoinType.INNER, onColumn = TripTable.id, otherColumn = ScheduleTimeTable.tripId) {
+                (ScheduleTimeTable.revisionId eq StopPathTable.revisionId) and
+                    (ScheduleTimeTable.stopPathIndex eq StopPathTable.stopPathIndex)
+            }.select(
+                StopPathTable.stopId, StopPathTable.stopPathIndex, StopPathTable.pickupType,
+                TripPatternTable.id, TripPatternTable.stopCount, TripPatternTable.routeId, TripPatternTable.directionId,
+                TripPatternTable.headsign, TripTable.id, TripTable.tripId, TripTable.serviceId, TripTable.startTimeSec,
+                TripTable.frequencyBased, ScheduleTimeTable.arrivalSec, ScheduleTimeTable.departureSec,
+            ).where { (StopPathTable.revisionId eq revisionId) and (StopPathTable.stopId inList stopIds) }
+            .map {
+                StopCallRow(
+                    stopId = it[StopPathTable.stopId],
+                    stopPathIndex = it[StopPathTable.stopPathIndex],
+                    pickupType = it[StopPathTable.pickupType]?.toInt(),
+                    patternId = it[TripPatternTable.id],
+                    patternStopCount = it[TripPatternTable.stopCount],
+                    routeId = it[TripPatternTable.routeId],
+                    directionId = it[TripPatternTable.directionId]?.toInt(),
+                    headsign = it[TripPatternTable.headsign],
+                    tripRowId = it[TripTable.id],
+                    tripId = it[TripTable.tripId],
+                    serviceId = it[TripTable.serviceId],
+                    tripStartSec = it[TripTable.startTimeSec],
+                    frequencyBased = it[TripTable.frequencyBased] == true,
+                    arrivalSec = it[ScheduleTimeTable.arrivalSec],
+                    departureSec = it[ScheduleTimeTable.departureSec],
+                )
+            }
 }
+
+/** One trip's scheduled time at a stop (service-day seconds), with the trip and its pattern. */
+data class StopCallRow(
+    val stopId: String,
+    val stopPathIndex: Int,
+    val pickupType: Int?,
+    val patternId: Long,
+    val patternStopCount: Int,
+    val routeId: String,
+    val directionId: Int?,
+    val headsign: String?,
+    val tripRowId: Long,
+    val tripId: String,
+    val serviceId: String,
+    val tripStartSec: Int?,
+    val frequencyBased: Boolean,
+    val arrivalSec: Int?,
+    val departureSec: Int?,
+)
 
 /** A trip's scheduled time at a stop (service-day seconds), with the service it runs on. */
 data class ServiceStopTime(

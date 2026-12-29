@@ -130,4 +130,30 @@ class RiderHttpTest(
             assertThat(response.header("Content-Type")!!).contains("application/problem+json")
         }
     }
+
+    @Test
+    fun `departures are never stored and carry only what riders need`() {
+        val response = send("/rider/v1/g/departures?stopIds=S2,S3")
+
+        assertThat(response.statusCode()).isEqualTo(200)
+        assertThat(response.header("Cache-Control")).isEqualTo("no-store")
+        assertThat(response.header("ETag")).isNull()
+        val body = String(response.body())
+        assertThat(body).contains("\"serverTime\"")
+        for (internal in listOf("confidence", "tripRowId", "block", "vehicle")) {
+            assertThat(body.contains(internal, ignoreCase = true)).isEqualTo(false)
+        }
+    }
+
+    @Test
+    fun `departures need between 1 and 30 platforms`() {
+        val tooMany = (1..31).joinToString(",") { "S$it" }
+        for (query in listOf("", "?stopIds=", "?stopIds=$tooMany")) {
+            val response = send("/rider/v1/g/departures$query")
+            assertThat(response.statusCode()).isEqualTo(400)
+            assertThat(response.header("Content-Type")!!).contains("application/problem+json")
+        }
+        assertThat(String(send("/rider/v1/g/departures?stopIds=$tooMany").body())).contains("at most 30")
+        assertThat(send("/rider/v1/unknown/departures?stopIds=S2").statusCode()).isEqualTo(404)
+    }
 }

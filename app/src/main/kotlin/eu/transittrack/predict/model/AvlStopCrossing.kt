@@ -17,6 +17,7 @@ import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.springframework.stereotype.Repository
@@ -175,6 +176,19 @@ class AvlStopCrossingRepository {
             .limit(1)
             .singleOrNull()
             ?.let(AvlStopCrossingTable::read)
+
+    /** Trip row id and stop path index of every stop passed since [since] on one timetable. */
+    fun findPassesSince(
+        feedCode: String,
+        revisionId: Long,
+        since: Instant,
+    ): Set<Pair<Long, Int>> =
+        AvlStopCrossingTable
+            .select(AvlStopCrossingTable.tripRowId, AvlStopCrossingTable.stopPathIndex)
+            .where {
+                (AvlStopCrossingTable.feedCode eq feedCode) and (AvlStopCrossingTable.revisionId eq revisionId) and
+                    (AvlStopCrossingTable.observedAt greaterEq since)
+            }.mapTo(HashSet()) { it[AvlStopCrossingTable.tripRowId] to it[AvlStopCrossingTable.stopPathIndex] }
 
     fun findAll(): List<AvlStopCrossing> = AvlStopCrossingTable.selectAll().map(AvlStopCrossingTable::read)
 
