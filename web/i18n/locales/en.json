@@ -484,6 +484,7 @@
     "clearShapes": "Clear shapes",
     "clearMeasures": "Clear measures",
     "measureHelp": "Click the map to add points. Radius completes after its second point.",
+    "showAllRoutes": "Show all routes",
     "officialColors": "Official route colours",
     "typeColors": "Colours by vehicle type",
     "typeColorsHelp": "Bus, tram, trolleybus and the other modes each get one fixed colour.",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useQuery, useQueryCache, type EntryKey } from '@pinia/colada'
 import { liveVehiclesQuery, vehicleQuery, vehiclePredictionsQuery, avlReportsQuery } from '~/composables/api/queries/avl'
-import { agenciesQuery, tripQuery, routeQuery, routeStopsQuery, shapeQuery, stopsByIdsQuery } from '~/composables/api/queries/gtfs'
+import { agenciesQuery, tripQuery, routeQuery, routeStopsQuery, routeStopIdsQuery, shapeQuery, stopsByIdsQuery } from '~/composables/api/queries/gtfs'
 import { feedGeometryQuery, tripPatternQuery, stopPathsQuery, blockQuery, blockTripsQuery } from '~/composables/api/queries/schedule'
 import type { PredictionAlgorithm } from '~/api'
 import { agenciesExtent } from '~/utils/joins/extent'
@@ -49,6 +49,15 @@ const { data: geometry } = useQuery(() => ({
   enabled: networkArmed.value && !!selectedFeedCode.value,
 }))
 const networkFeatures = computed(() => (geometry.value as GeoJSON.FeatureCollection | undefined)?.features ?? [])
+
+// The routes the map is narrowed down to: their stops stay bright while the rest of the network is dimmed.
+const focusedRouteIds = ref<string[]>([])
+const stopsFocused = computed(() => !!selectedFeedCode.value && focusedRouteIds.value.length > 0)
+const { data: focusedStops } = useQuery(() => ({
+  ...routeStopIdsQuery({ feedCode: selectedFeedCode.value ?? '', routeIds: focusedRouteIds.value }),
+  enabled: stopsFocused.value,
+}))
+const focusedStopIds = computed(() => (stopsFocused.value ? focusedStops.value ?? [] : []))
 
 const algorithm = computed(() => chosenAlgorithm(selectedFeed.value?.predictionAlgorithms ?? []))
 const gtfsFeedCode = computed(() =>
@@ -223,8 +232,10 @@ const newestReport = computed(() =>
       :card-detail-loading="popupDetailLoading"
       :recent-reports="recentReports"
       :agency-timezone="agencyTimezone"
+      :focused-stop-ids="focusedStopIds"
       @select-vehicle="(id) => navigateTo(feedPath('/vehicles/' + id))"
       @network-armed="networkArmed = true"
+      @focus-routes="focusedRouteIds = $event"
     >
       <template #actions>
         <PollControl :updated-at="newestReport" />

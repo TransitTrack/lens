@@ -484,6 +484,7 @@
     "clearShapes": "Șterge formele",
     "clearMeasures": "Șterge măsurătorile",
     "measureHelp": "Fă clic pe hartă pentru a adăuga puncte. Raza se finalizează după al doilea punct.",
+    "showAllRoutes": "Arată toate liniile",
     "officialColors": "Culorile oficiale ale liniilor",
     "typeColors": "Culori după tipul vehiculului",
     "typeColorsHelp": "Autobuzul, tramvaiul, troleibuzul și celelalte moduri au fiecare câte o culoare fixă.",

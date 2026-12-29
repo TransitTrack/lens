@@ -73,6 +73,23 @@ export const routeStopsQuery = defineQueryOptions((p: Rev & { routeId: string })
   ...cachePolicy(p, 'activeList'),
 }))
 
+/**
+ * GET /feeds/{feedCode}/routes/{routeId}/stops for each given route — the ids of the stops any of them serves.
+ * An empty id list resolves to `[]` without a request.
+ */
+export const routeStopIdsQuery = defineQueryOptions((p: Rev & { routeIds: string[] }) => {
+  const routeIds = [...new Set(p.routeIds.filter(Boolean))].sort()
+  return {
+    key: feedKeys.resource(p, 'route-stop-ids', { routeIds }),
+    query: async ({ signal }): Promise<string[]> => {
+      const stops = await Promise.all(routeIds.map((routeId) =>
+        fetchAllPages((offset, limit) => Gtfs.routeStops({ path: { feedCode: p.feedCode, routeId }, query: { revisionId: revisionParam(p), offset, limit }, signal }))))
+      return [...new Set(stops.flat().map((stop) => stop.stopId))]
+    },
+    ...cachePolicy(p, 'activeList'),
+  }
+})
+
 /** Ids per request, keeping the repeated `?routeId=` query well under URL length limits. */
 const IDS_PER_REQUEST = 100
 

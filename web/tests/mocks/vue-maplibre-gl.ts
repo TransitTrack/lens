@@ -87,6 +87,7 @@ export const MglLineLayer = defineComponent({
   props: {
     layerId: { type: String, required: true },
     paint: { type: Object, default: () => ({}) },
+    filter: { type: Array, default: undefined },
   },
   setup: (props) => () => h('div', { class: 'mgl-line-layer-stub', 'data-layer-id': props.layerId }),
 })
@@ -97,7 +98,7 @@ export const MglLineLayer = defineComponent({
  */
 export const MglCircleLayer = defineComponent({
   name: 'MglCircleLayer',
-  props: { layerId: { type: String, required: true } },
+  props: { layerId: { type: String, required: true }, paint: { type: Object, default: () => ({}) } },
   emits: ['click', 'mousemove', 'mouseleave'],
   setup(props, { emit }) {
     const getData = inject(geoJsonDataKey, () => undefined)

@@ -484,6 +484,7 @@
     "clearShapes": "Effacer les formes",
     "clearMeasures": "Effacer les mesures",
     "measureHelp": "Cliquez sur la carte pour ajouter des points. Le rayon se termine après son deuxième point.",
+    "showAllRoutes": "Afficher toutes les lignes",
     "officialColors": "Couleurs officielles des lignes",
     "typeColors": "Couleurs par type de véhicule",
     "typeColorsHelp": "Bus, tramway, trolleybus et les autres modes ont chacun une couleur fixe.",

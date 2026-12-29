@@ -34,6 +34,20 @@ describe('FeedNetworkLayer', () => {
     expect(lineLayer(wrapper, 'feed-network-routes-line').props('paint')['line-color'][1]).toMatch(/^typeColor(Light|Dark)$/)
   })
 
+  it('keeps only the focused route, thicker, and dims the stops it does not serve', async () => {
+    const wrapper = await mountSuspended(FeedNetworkLayer, { props: { lines, stops } })
+    const before = lineLayer(wrapper, 'feed-network-routes-line')
+    const width = before.props('paint')['line-width']
+    expect(before.props('filter')).toBeUndefined()
+
+    await wrapper.setProps({ focusedRouteIds: ['R1'], focusedStopIds: ['A'] })
+    const line = lineLayer(wrapper, 'feed-network-routes-line')
+    expect(line.props('paint')['line-width']).toBeGreaterThan(width)
+    expect(line.props('filter')).toEqual(['in', ['get', 'routeId'], ['literal', ['R1']]])
+    const paint = wrapper.findComponent({ name: 'MglCircleLayer' }).props('paint')
+    expect(JSON.stringify(paint['circle-opacity'])).toContain('["literal",["A"]]')
+  })
+
   it('draws every stop as its own dot, without clusters', async () => {
     const wrapper = await mountSuspended(FeedNetworkLayer, { props: { lines, stops } })
     const layers = wrapper.findAllComponents({ name: 'MglCircleLayer' })

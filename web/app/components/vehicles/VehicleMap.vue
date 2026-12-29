@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import MapToolLayers from '~/components/map/MapToolLayers.vue'
 import MapToolbox from '~/components/map/MapToolbox.vue'
-import type { ExpressionSpecification } from 'maplibre-gl'
+import type { ExpressionSpecification, MapMouseEvent } from 'maplibre-gl'
 import type { AvlReport } from '~/api'
 import type { VehicleRow } from '~/types/vehicles'
 import type { VehicleDetail } from '~/utils/joins/vehicleDetail'
@@ -44,6 +44,10 @@ const props = withDefaults(
     selectedRoute?: SelectedRouteOverlay | null
     /** Vehicle currently being inspected; the map enters focused mode when set. */
     selectedVehicleId?: string | null
+    /** Routes to narrow the map down to, hiding the other lines and vehicles; empty = all. */
+    focusedRouteIds?: string[]
+    /** The stops the focused routes serve; the others are dimmed. */
+    focusedStopIds?: string[]
     /** Width (px) of a panel floating over the map's right edge; fits and the legend avoid it. */
     insetRight?: number
     /** The feed's network geometry features (the page reads them once `networkArmed` fired). */
@@ -60,6 +64,8 @@ const props = withDefaults(
     feedCode: null,
     selectedRoute: null,
     selectedVehicleId: null,
+    focusedRouteIds: () => [],
+    focusedStopIds: () => [],
     insetRight: 0,
     networkFeatures: () => [],
     cardDetail: null,
@@ -75,6 +81,12 @@ function fitPadding(base: number) {
 }
 const emit = defineEmits<{
   select: [vehicleId: string]
+  /** A route line was clicked. */
+  pickRoute: [routeId: string]
+  /** The user left the vehicle or line in focus by clicking the empty map. */
+  leaveSelection: []
+  /** The user asked for all the routes again. */
+  clearFocus: []
   viewTrip: [tripId: string]
   viewBlock: [block: { blockId: string; serviceId: string }]
   viewRoute: [routeId: string]
@@ -85,7 +97,7 @@ const emit = defineEmits<{
 
 const MAP_ID = 'vehicle-map'
 /** The lowest of the vehicle layers: whatever belongs under the fleet is inserted below it. */
-const FLEET_BOTTOM_LAYER = 'selected-vehicle-halo-backing'
+const FLEET_BOTTOM_LAYER = 'selected-vehicle-halo'
 const mapStyle = useMapStyle()
 const colorMode = useColorMode()
 const mapTheme = computed(() => (colorMode.value === 'dark' ? 'dark' : 'light'))
@@ -294,10 +306,43 @@ const font = pillFont(getComputedStyle(document.body).fontFamily || 'sans-serif'
 const fontLoaded = ref(false)
 document.fonts?.load(font).then(() => (fontLoaded.value = true), () => {})
 
+const focusedRoutes = computed(() => new Set(props.focusedRouteIds))
+/** With routes in focus the map keeps only their vehicles, plus the selected one. */
+function isShown(v: VehicleRow): boolean {
+  return (
+    !focusedRoutes.value.size ||
+    v.vehicleId === props.selectedVehicleId ||
+    (v.trip != null && focusedRoutes.value.has(v.trip.routeId))
+  )
+}
+
+const selectedColor = computed(() => {
+  const vehicle = props.vehicles.find((v) => v.vehicleId === props.selectedVehicleId)
+  return vehicle ? routeColorOf(vehicle) : (props.selectedRoute?.routeColor ?? '#2563eb')
+})
+
+/** The focused routes as the map labels them, for the "show all" chip. */
+const focusChips = computed(() =>
+  props.focusedRouteIds.map((routeId) => {
+    const line = networkLines.value.features.find((f) => f.properties?.routeId === routeId)?.properties as
+      | RouteLineProps
+      | undefined
+    const vehicle = props.vehicles.find((v) => v.trip?.routeId === routeId)
+    const theme = mapTheme.value === 'dark' ? 'Dark' : 'Light'
+    const lineColor = line?.[routeColorMode.value === 'type' ? `typeColor${theme}` : `color${theme}`]
+    return {
+      routeId,
+      label: line?.shortName || vehicle?.trip?.route?.routeShortName || routeId,
+      name: line?.longName ?? '',
+      color: lineColor ?? (vehicle ? routeColorOf(vehicle) : undefined),
+    }
+  }),
+)
+
 const fleet = computed(() => {
   const images = new Map<string, () => ImageData>()
   const features = props.vehicles
-    .filter((v) => v.position)
+    .filter((v) => v.position && isShown(v))
     .map((v) => {
       const state = stateFor(v, now.value.getTime())
       const pill = vehiclePill({ state, route: v.trip?.route, color: routeColorOf(v), theme: mapTheme.value })
@@ -469,13 +514,36 @@ function onVehicleClick(e: { features?: { properties?: Record<string, unknown> }
   emit('select', id)
 }
 
-function onMapClick(e: {
-  event?: { lngLat?: { lng: number; lat: number }; originalEvent?: MouseEvent }
-}) {
-  const lngLat = e.event?.lngLat
-  if (!lngLat) return
-  if (tools.onMapClick([lngLat.lng, lngLat.lat], e.event?.originalEvent?.detail === 2))
+/** How far (px) from a route line a click still picks it; the lines alone are hard to hit. */
+const ROUTE_HIT_PX = 6
+
+/** The topmost feature of a layer within [radius] px of a point; none while the layer isn't on the map yet. */
+function featureAt(layerId: string, { x, y }: { x: number; y: number }, radius = 0) {
+  const gl = map.map
+  if (!gl?.getLayer(layerId)) return undefined
+  return gl.queryRenderedFeatures(
+    [[x - radius, y - radius], [x + radius, y + radius]],
+    { layers: [layerId] },
+  )[0]
+}
+
+function onMapClick(e: { event?: MapMouseEvent }) {
+  const event = e.event
+  if (!event) return
+  if (tools.onMapClick([event.lngLat.lng, event.lngLat.lat], event.originalEvent?.detail === 2)) {
     activeVehicleId.value = null
+    return
+  }
+  // Vehicles have their own handler (`onVehicleClick`), which runs for this same click.
+  if (featureAt('vehicles-icons', event.point)) return
+  const routeId = featureAt('feed-network-routes-line', event.point, ROUTE_HIT_PX)?.properties.routeId
+  if (typeof routeId === 'string') emit('pickRoute', routeId)
+  else emit('leaveSelection')
+}
+
+function onClickableHover(hovering: boolean) {
+  const canvas = map.map?.getCanvas()
+  if (canvas && !tools.activeTool.value) canvas.style.cursor = hovering ? 'pointer' : ''
 }
 
 watch(
@@ -511,7 +579,10 @@ watch(
         :show-routes="visibleLayers.networkRoutes"
         :show-stops="visibleLayers.networkStops"
         :route-color-mode="routeColorMode"
+        :focused-route-ids="focusedRouteIds"
+        :focused-stop-ids="focusedStopIds"
         :before="FLEET_BOTTOM_LAYER"
+        @route-hover="onClickableHover"
       />
 
       <MglGeoJsonSource
@@ -522,7 +593,11 @@ watch(
         <MglLineLayer
           layer-id="selected-vehicle-route-casing"
           :before="FLEET_BOTTOM_LAYER"
-          :paint="{ 'line-color': '#0f172a', 'line-width': 8, 'line-opacity': 0.4 }"
+          :paint="{
+            'line-color': mapTheme === 'dark' ? '#111215' : '#ffffff',
+            'line-width': 9,
+            'line-opacity': 0.95,
+          }"
           :layout="{
             'line-cap': 'round',
             'line-join': 'round',
@@ -533,9 +608,8 @@ watch(
           layer-id="selected-vehicle-route-line"
           :before="FLEET_BOTTOM_LAYER"
           :paint="{
-            'line-color': '#dc2626',
-            'line-width': 4,
-            'line-opacity': 0.95,
+            'line-color': selectedColor,
+            'line-width': 5,
           }"
           :layout="{
             'line-cap': 'round',
@@ -562,7 +636,7 @@ watch(
               'passed',
               '#94a3b8',
               'current',
-              selectedRoute?.routeColor ?? '#2563eb',
+              selectedColor,
               '#475569',
             ],
             'circle-stroke-width': ['match', ['get', 'state'], 'current', 2, 1.5],
@@ -594,28 +668,16 @@ watch(
 
       <MglGeoJsonSource source-id="vehicles" :data="vehiclesGeoJson">
         <!-- vue-maplibre-gl adds child layers in declaration order, bottom first. -->
-        <!-- A solid white backing disc so the colored ring above reads clearly
-             against any basemap color, not just light ones. -->
-        <MglCircleLayer
-          layer-id="selected-vehicle-halo-backing"
-          :filter="['==', ['get', 'selected'], true]"
-          :layout="{ visibility: visibleLayers.vehicle ? 'visible' : 'none' }"
-          :paint="{
-            'circle-radius': 27,
-            'circle-color': '#ff0000',
-            'circle-opacity': 0.85,
-          }"
-        />
         <MglCircleLayer
           layer-id="selected-vehicle-halo"
           :filter="['==', ['get', 'selected'], true]"
           :layout="{ visibility: visibleLayers.vehicle ? 'visible' : 'none' }"
           :paint="{
             'circle-radius': 24,
-            'circle-color': selectedRoute?.routeColor ?? '#2563eb',
+            'circle-color': selectedColor,
             'circle-opacity': 0.3,
             'circle-stroke-width': 4,
-            'circle-stroke-color': selectedRoute?.routeColor ?? '#2563eb',
+            'circle-stroke-color': selectedColor,
             'circle-stroke-opacity': 1,
           }"
         />
@@ -678,6 +740,8 @@ watch(
             'text-halo-width': 1.6,
           }"
           @click="onVehicleClick"
+          @mouseenter="onClickableHover(true)"
+          @mouseleave="onClickableHover(false)"
         />
       </MglGeoJsonSource>
 
@@ -710,7 +774,31 @@ watch(
       <MapToolLayers :map-id="MAP_ID" :tools="tools" />
     </MglMap>
 
-    <VehicleMapLegend class="absolute bottom-3.5 left-2" />
+    <div class="pointer-events-none absolute bottom-3.5 left-2 z-10 flex max-w-[min(26rem,calc(100%-1rem))] flex-col items-start gap-2">
+      <div
+        v-if="focusChips.length"
+        data-testid="route-focus"
+        class="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-default bg-default/95 py-1 pl-3 pr-1 text-sm shadow-lg backdrop-blur"
+      >
+        <span class="flex min-w-0 items-center gap-3 overflow-hidden">
+          <span v-for="route in focusChips" :key="route.routeId" class="flex shrink-0 items-center gap-1.5 font-semibold">
+            <span class="size-2 rounded-full" :style="{ backgroundColor: route.color }" />
+            {{ route.label }}
+          </span>
+          <span v-if="focusChips.length === 1" class="truncate text-muted">{{ focusChips[0]!.name }}</span>
+        </span>
+        <UButton
+          class="shrink-0 rounded-full"
+          color="neutral"
+          variant="soft"
+          size="xs"
+          icon="i-lucide-rotate-ccw"
+          :label="$t('map.showAllRoutes')"
+          @click="emit('clearFocus')"
+        />
+      </div>
+      <VehicleMapLegend />
+    </div>
 
     <MapToolbox
       :tools="tools"

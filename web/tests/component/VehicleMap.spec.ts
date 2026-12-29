@@ -37,6 +37,22 @@ describe('VehicleMap', () => {
     expect(features.map((f) => f.properties!.pill.split('|')[1])).toEqual(['30b', '?'])
   })
 
+  it('shows only the focused route\'s vehicles and offers a way back to all routes', async () => {
+    const [first, second] = fixtures.vehicles
+    const trip = (routeId: string, routeShortName: string) =>
+      ({ tripId: routeId, routeId, tripHeadsign: null, route: { routeShortName, routeColor: '#A2238E', routeTextColor: null } })
+    const vehicles = [{ ...first!, trip: trip('R1', '36') }, { ...second!, trip: trip('R2', '41') }]
+    const wrapper = await mountSuspended(VehicleMap, { props: { vehicles: vehicles as never }, ...withFeedContext() })
+    expect(wrapper.find('[data-testid="route-focus"]').exists()).toBe(false)
+
+    await wrapper.setProps({ focusedRouteIds: ['R1'] })
+    expect(wrapper.findAll(PILL)).toHaveLength(1)
+    const chip = wrapper.get('[data-testid="route-focus"]')
+    expect(chip.text()).toContain('36')
+    await chip.get('button').trigger('click')
+    expect(wrapper.emitted('clearFocus')).toHaveLength(1)
+  })
+
   it('opens the in-place detail card for the clicked vehicle', async () => {
     const wrapper = await mountSuspended(VehicleMap, { props: { vehicles: fixtures.vehicles }, ...withFeedContext() })
     expect(wrapper.find('[data-testid="vehicle-card"]').exists()).toBe(false)

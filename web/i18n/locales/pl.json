@@ -484,6 +484,7 @@
     "clearShapes": "Wyczyść kształty",
     "clearMeasures": "Wyczyść pomiary",
     "measureHelp": "Klikaj na mapie, aby dodawać punkty. Promień kończy się po drugim punkcie.",
+    "showAllRoutes": "Pokaż wszystkie linie",
     "officialColors": "Oficjalne kolory linii",
     "typeColors": "Kolory według typu pojazdu",
     "typeColorsHelp": "Autobus, tramwaj, trolejbus i pozostałe środki transportu mają po jednym stałym kolorze.",

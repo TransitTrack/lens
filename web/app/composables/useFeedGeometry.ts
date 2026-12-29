@@ -65,7 +65,7 @@ export function useFeedGeometry(features: Ref<GeoJSON.Feature[]>) {
     type: 'FeatureCollection',
     features: features.value
       .filter((f) => f.properties?.kind === 'stop')
-      .map((f) => ({ ...f, properties: { name: f.properties?.name } })),
+      .map((f) => ({ ...f, properties: { stopId: f.properties?.stopId, name: f.properties?.name } })),
   }))
 
   return { lines, stops }

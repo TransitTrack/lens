@@ -9,6 +9,7 @@ import VehicleMap, { type SelectedRouteOverlay } from '~/components/vehicles/Veh
 import { emptyFilters, filterVehicles } from '~/utils/vehicleFilters'
 import { chosenAlgorithm, routeLine, stopFeatureCollection } from '~/utils/vehicleDetail'
 import { hexColor } from '~/utils/gtfs'
+import { focusedRoutes } from '~/utils/routeFocus'
 import { useVehicleListPrefs } from '~/composables/useVehicleListPrefs'
 import { useFeeds } from '~/composables/useFeeds'
 
@@ -31,6 +32,8 @@ const props = defineProps<{
   /** The popup vehicle's newest AVL reports, newest first. */
   recentReports?: AvlReport[]
   agencyTimezone?: string | null
+  /** Ids of the stops the routes last sent with `focusRoutes` serve. */
+  focusedStopIds?: string[]
 }>()
 
 const { locale } = useI18n()
@@ -38,6 +41,8 @@ const { locale } = useI18n()
 const emit = defineEmits<{
   selectVehicle: [vehicleId: string]
   networkArmed: []
+  /** The map narrowed down to these routes (empty = all): the page reads their stops. */
+  focusRoutes: [routeIds: string[]]
 }>()
 
 const filters = ref(emptyFilters())
@@ -81,6 +86,39 @@ const selectedRoute = computed<SelectedRouteOverlay | null>(() => {
 
 function selectVehicle(vehicleId: string) {
   selectedVehicleId.value = vehicleId
+  pickedRouteId.value = null
+}
+
+/** The route whose line was clicked on the map. */
+const pickedRouteId = ref<string | null>(null)
+const focusedRouteIds = computed<string[]>((previous) => {
+  const next = focusedRoutes({
+    vehicle: props.vehicles.find((vehicle) => vehicle.vehicleId === selectedVehicleId.value),
+    pickedRouteId: pickedRouteId.value,
+    filterRouteIds: filters.value.routeIds,
+  })
+  // The same routes keep the same array, so a poll doesn't restyle the map.
+  return previous && previous.join('\n') === next.join('\n') ? previous : next
+})
+watch(focusedRouteIds, (routeIds) => emit('focusRoutes', routeIds), { immediate: true })
+watch(() => props.feedCode, () => (pickedRouteId.value = null))
+
+function leaveSelection() {
+  selectedVehicleId.value = null
+  activeVehicleId.value = null
+  pickedRouteId.value = null
+}
+
+function pickRoute(routeId: string) {
+  // A click on the selected vehicle's own line keeps the vehicle.
+  if (focusedRouteIds.value.length === 1 && focusedRouteIds.value[0] === routeId) return
+  leaveSelection()
+  pickedRouteId.value = routeId
+}
+
+function clearFocus() {
+  leaveSelection()
+  filters.value = { ...filters.value, routeIds: [] }
 }
 
 function viewTripDetails(tripId: string) {
@@ -126,6 +164,8 @@ const mapInsetRight = computed(() =>
       :feed-code="feedCode"
       :selected-vehicle-id="selectedVehicleId"
       :selected-route="selectedRoute"
+      :focused-route-ids="focusedRouteIds"
+      :focused-stop-ids="focusedStopIds"
       :inset-right="mapInsetRight"
       :network-features="networkFeatures"
       :card-detail="cardDetail"
@@ -133,6 +173,9 @@ const mapInsetRight = computed(() =>
       :recent-reports="recentReports"
       :agency-timezone="agencyTimezone"
       @select="selectVehicle"
+      @pick-route="pickRoute"
+      @leave-selection="leaveSelection"
+      @clear-focus="clearFocus"
       @view-trip="viewTripDetails"
       @view-block="viewBlockDetails"
       @view-route="viewRouteDetails"

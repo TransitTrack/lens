@@ -15,8 +15,8 @@ vi.mock('../../../app/components/vehicles/VehicleOperationsBoard.vue', () => ({
   default: defineComponent({
     name: 'VehicleOperationsBoard',
     props: ['title', 'description', 'vehicles', 'loading', 'error', 'feedCode', 'extent', 'networkFeatures',
-      'detail', 'cardDetail', 'cardDetailLoading', 'recentReports', 'agencyTimezone', 'selectedVehicleId', 'activeVehicleId'],
-    emits: ['update:selectedVehicleId', 'update:activeVehicleId', 'selectVehicle', 'networkArmed'],
+      'detail', 'cardDetail', 'cardDetailLoading', 'recentReports', 'agencyTimezone', 'selectedVehicleId', 'activeVehicleId', 'focusedStopIds'],
+    emits: ['update:selectedVehicleId', 'update:activeVehicleId', 'selectVehicle', 'networkArmed', 'focusRoutes'],
     setup(props) {
       BoardProbe.props = props
       return () => h('div', { 'data-testid': 'board-probe' })
@@ -91,6 +91,34 @@ describe('dashboard page vehicle reads', () => {
     await settle()
     expect(count('/reports')).toBe(reports)
     expect(count('/avl/vehicles/b2')).toBeGreaterThan(1) // the selected vehicle keeps polling
+    wrapper.unmount()
+  })
+
+  it('reads the stops of the focused routes only while a route is focused', async () => {
+    const { calls } = stubFetch(({ url }) =>
+      page(new URL(url).pathname.endsWith('/routes/R1/stops') ? [{ stopId: 'S1' }] : []))
+    const wrapper = await mountSuspended(
+      { render: () => h(UApp, null, () => h(DashboardPage)) },
+      withFeedContext({
+        selectedFeedCode: ref('g'),
+        selectedAvlFeedCode: computed(() => 'avl'),
+        avlFeeds: ref([{ code: 'avl', gtfsFeedCode: 'g' } as AvlFeed]),
+      }),
+    )
+    await settle()
+    const board = wrapper.findComponent({ name: 'VehicleOperationsBoard' })
+    const reads = () => calls.filter((c) => new URL(c.url).pathname.endsWith('/stops')).length
+    expect(reads()).toBe(0)
+    expect(BoardProbe.props.focusedStopIds).toEqual([])
+
+    board.vm.$emit('focusRoutes', ['R1'])
+    await settle()
+    expect(reads()).toBe(1)
+    expect(BoardProbe.props.focusedStopIds).toEqual(['S1'])
+
+    board.vm.$emit('focusRoutes', [])
+    await settle()
+    expect(BoardProbe.props.focusedStopIds).toEqual([])
     wrapper.unmount()
   })
 })
