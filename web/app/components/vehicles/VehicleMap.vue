@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import MapToolLayers from '~/components/map/MapToolLayers.vue'
 import MapToolbox from '~/components/map/MapToolbox.vue'
+import type { ExpressionSpecification } from 'maplibre-gl'
 import type { AvlReport } from '~/api'
 import type { VehicleRow } from '~/types/vehicles'
 import type { VehicleDetail } from '~/utils/joins/vehicleDetail'
@@ -8,10 +9,22 @@ import VehicleDetailCard from '~/components/vehicles/VehicleDetailCard.vue'
 import VehicleMapLegend from '~/components/vehicles/VehicleMapLegend.vue'
 import FeedNetworkLayer from '~/components/map/FeedNetworkLayer.vue'
 import { hideBasemapLabels, useMapStyle } from '~/composables/useMapStyle'
-import { useFeedGeometry } from '~/composables/useFeedGeometry'
+import { useFeedGeometry, type RouteLineProps } from '~/composables/useFeedGeometry'
 import { extentToBounds } from '~/utils/mapBounds'
 import { isSignalLost } from '~/utils/vehicleSignal'
-import { routeTypeSwatches, type RouteColorMode } from '~/utils/gtfs'
+import { hexColor, legibleRouteColor, routeTypeSwatches, type RouteColorMode } from '~/utils/gtfs'
+import {
+  drawHeading,
+  drawPill,
+  headingDistance,
+  measurePillLabel,
+  PILL_PIXEL_RATIO,
+  pillFont,
+  pillWidth,
+  STATE_OPACITY,
+  vehiclePill,
+  type MapVehicleState,
+} from '~/utils/vehiclePill'
 import type { LngLatBoundsExtent } from '~/utils/joins/extent'
 
 export interface SelectedRouteOverlay {
@@ -71,22 +84,18 @@ const emit = defineEmits<{
 }>()
 
 const MAP_ID = 'vehicle-map'
+/** The lowest of the vehicle layers: whatever belongs under the fleet is inserted below it. */
+const FLEET_BOTTOM_LAYER = 'selected-vehicle-halo-backing'
 const mapStyle = useMapStyle()
 const colorMode = useColorMode()
+const mapTheme = computed(() => (colorMode.value === 'dark' ? 'dark' : 'light'))
 const networkTypeSwatches = computed(() =>
   routeTypeSwatches(
     networkLines.value.features.map((f) => (f.properties as { routeType: number | null }).routeType),
     t,
-    colorMode.value === 'dark' ? 'dark' : 'light',
+    mapTheme.value,
   ),
 )
-
-// Halo/outline behind a marker's colored glyph, for contrast against the
-// basemap tiles (which already swap to a dark style with the app's color
-// mode). The dark value is a lighter neutral than `--map-popup-bg` (matches
-// `--map-popup-border` in main.css) so it still reads against dark basemap
-// tiles instead of nearly disappearing into them.
-const markerContrastColor = computed(() => (colorMode.value === 'dark' ? '#000000' : '#ffffff'))
 
 // The local MapLibre module auto-imports vue-maplibre-gl's `useMap` as `useMglMap`. It hands
 // back the maplibre-gl Map registered under MAP_ID: `map.map` is the raw instance
@@ -115,14 +124,12 @@ const tools = useMapTools()
 const networkFeedCode = ref<string | null>(null)
 const visibleLayers = reactive({
   networkRoutes: true,
-  // Off by default: the whole network's stops only add clutter over the fleet. Selecting a vehicle shows
-  // its route's stops (`selectedTripStops`); the toolbox still turns the network stops on.
-  networkStops: false,
+  networkStops: true,
   selectedTripLine: true,
   selectedTripStops: true,
   vehicle: true,
 })
-const routeColorMode = ref<RouteColorMode>('type')
+const routeColorMode = ref<RouteColorMode>('official')
 let networkArmed = false
 watch(
   () => map.isLoaded,
@@ -242,8 +249,6 @@ watch(
 // of the multi-second main-thread stall on refresh. A GeoJSON source backing
 // a single symbol layer moves that work into maplibre's native `setData`,
 // which diffs/repaints on the compositor instead of the Vue tree.
-type VehicleState = 'noSignal' | 'stale' | 'stopped' | 'matched' | 'unmatched'
-
 const STOPPED_SPEED_MPS = 0.5
 const STOPPED_DISTANCE_M = 10
 
@@ -251,7 +256,7 @@ const STOPPED_DISTANCE_M = 10
 // VueUse 15 ignores `interval` (it ticks every frame unless given a scheduler).
 const now = useNow({ scheduler: (tick) => useIntervalFn(tick, 15_000) })
 
-function stateFor(v: VehicleRow, nowMs: number): VehicleState {
+function stateFor(v: VehicleRow, nowMs: number): MapVehicleState {
   if (isSignalLost(v.reportTs, nowMs)) return 'noSignal'
   if (v.stale) return 'stale'
   if (
@@ -265,21 +270,43 @@ function stateFor(v: VehicleRow, nowMs: number): VehicleState {
   return 'unmatched'
 }
 
-const STATE_COLORS: Record<VehicleState, string> = {
-  noSignal: '#64748b',
-  stale: '#f59e0b',
-  stopped: '#f50b0b',
-  matched: '#22c55e',
-  unmatched: '#9ca3af',
+/** Line colour of each route under the by-type mode; the vehicle rows don't carry the route type. */
+const routeTypeColors = computed(() => {
+  const key = mapTheme.value === 'dark' ? 'typeColorDark' : 'typeColorLight'
+  return new Map(
+    networkLines.value.features.map((f) => {
+      const line = f.properties as RouteLineProps
+      return [line.routeId, line[key]]
+    }),
+  )
+})
+
+/** The colour the vehicle's route is drawn in on this map, so a pill always matches its line. */
+function routeColorOf(v: VehicleRow): string {
+  const byType =
+    routeColorMode.value === 'type' && v.trip ? routeTypeColors.value.get(v.trip.routeId) : undefined
+  return byType ?? legibleRouteColor(hexColor(v.trip?.route?.routeColor), mapTheme.value)
 }
 
-const vehiclesGeoJson = computed<GeoJSON.FeatureCollection>(() => ({
-  type: 'FeatureCollection',
-  features: props.vehicles
+// Pills are drawn to canvas, which falls back to another font until the page's own is loaded: they are
+// redrawn (under new image ids) once it is.
+const font = pillFont(getComputedStyle(document.body).fontFamily || 'sans-serif')
+const fontLoaded = ref(false)
+document.fonts?.load(font).then(() => (fontLoaded.value = true), () => {})
+
+const fleet = computed(() => {
+  const images = new Map<string, () => ImageData>()
+  const features = props.vehicles
     .filter((v) => v.position)
     .map((v) => {
       const state = stateFor(v, now.value.getTime())
-      // A silent vehicle's last heading is old news: its icon is drawn upright, without an arrow.
+      const pill = vehiclePill({ state, route: v.trip?.route, color: routeColorOf(v), theme: mapTheme.value })
+      const width = pillWidth(measurePillLabel(pill.label, font))
+      const pillId = ['vehicle-pill', pill.label, pill.background, pill.text, pill.ring, pill.badge, fontLoaded.value].join('|')
+      const headingId = ['vehicle-heading', pill.background, pill.ring].join('|')
+      images.set(pillId, () => drawPill(pill, width, font))
+      images.set(headingId, () => drawHeading(pill.background, pill.ring))
+      // A silent vehicle's last heading is old news: its pill has no arrow.
       const hasBearing = state !== 'noSignal' && v.bearing != null && Number.isFinite(v.bearing)
       return {
         type: 'Feature',
@@ -289,12 +316,35 @@ const vehiclesGeoJson = computed<GeoJSON.FeatureCollection>(() => ({
           number: v.label || v.vehicleId,
           state,
           selected: v.vehicleId === props.selectedVehicleId,
+          lat: v.position.lat,
+          pill: pillId,
+          heading: headingId,
           hasBearing,
           bearing: hasBearing ? v.bearing : 0,
+          headingDistance: hasBearing ? headingDistance(width, v.bearing!) : 0,
         },
       } satisfies GeoJSON.Feature
-    }),
+    })
+  return { images, features }
+})
+
+const vehiclesGeoJson = computed<GeoJSON.FeatureCollection>(() => ({
+  type: 'FeatureCollection',
+  features: fleet.value.features,
 }))
+
+const vehicleOpacity: ExpressionSpecification = [
+  'match',
+  ['get', 'state'],
+  'noSignal',
+  STATE_OPACITY.noSignal,
+  'stale',
+  STATE_OPACITY.stale,
+  1,
+]
+// The selected vehicle is drawn last, above the fleet; among the rest, the southern ones overlap the northern.
+const vehicleSortKey: ExpressionSpecification = ['case', ['get', 'selected'], 1000, ['-', 0, ['get', 'lat']]]
+const vehicleIconSize: ExpressionSpecification = ['case', ['get', 'selected'], 1.22, 1]
 
 const selectedRouteLine = computed<GeoJSON.Feature>(() => ({
   type: 'Feature',
@@ -345,13 +395,13 @@ watch(
 function placeStopsAboveSelectedRoute() {
   const instance = map.map
   if (!instance || !map.isLoaded) return
-  if (!instance.getLayer('selected-vehicle-stops-circles') || !instance.getLayer('vehicles-icons'))
+  if (!instance.getLayer('selected-vehicle-stops-circles') || !instance.getLayer(FLEET_BOTTOM_LAYER))
     return
-  // Placing stops immediately below the vehicle icons keeps them above both
+  // Placing stops immediately below the vehicle layers keeps them above both
   // selected-route layers without relying on a not-yet-registered `before` target.
-  instance.moveLayer('selected-vehicle-stops-circles', 'vehicles-icons')
+  instance.moveLayer('selected-vehicle-stops-circles', FLEET_BOTTOM_LAYER)
   if (instance.getLayer('selected-vehicle-stops-labels'))
-    instance.moveLayer('selected-vehicle-stops-labels', 'vehicles-icons')
+    instance.moveLayer('selected-vehicle-stops-labels', FLEET_BOTTOM_LAYER)
 }
 
 function placeFeedNetworkBelowSelectedRoute() {
@@ -360,27 +410,16 @@ function placeFeedNetworkBelowSelectedRoute() {
 
   const target = instance.getLayer('selected-vehicle-route-casing')
     ? 'selected-vehicle-route-casing'
-    : 'vehicles-icons'
+    : FLEET_BOTTOM_LAYER
 
   for (const layerId of [
     'feed-network-routes-casing',
     'feed-network-routes-line',
-    'feed-network-routes-hit',
-    'feed-network-stop-clusters',
-    'feed-network-stop-cluster-counts',
     'feed-network-stops-circles',
+    'feed-network-routes-labels',
   ]) {
     if (instance.getLayer(layerId)) instance.moveLayer(layerId, target)
   }
-}
-
-async function expandNetworkStopCluster(cluster: { id: number; center: LngLat }) {
-  const instance = map.map
-  const source = instance?.getSource('feed-network-stops')
-  if (!instance || source?.type !== 'geojson') return
-
-  const zoom = await source.getClusterExpansionZoom(cluster.id)
-  instance.easeTo({ center: cluster.center, zoom, duration: 500 })
 }
 
 watch(
@@ -396,157 +435,25 @@ watch(
   { flush: 'post' },
 )
 
-// Same visual language as VehicleHeadingMarker.vue (`.vhm--halo`, `.vhm__arrow`,
-// `.vhm__dot`), pre-rendered to canvas: an arrow variant for moving vehicles,
-// a dot variant for those without a bearing, a red pause variant, and a
-// weak-signal variant (one of three bars lit) for vehicles that went silent.
-type IconGlyph = 'none' | 'paused' | 'signal'
-
-function drawVehicleIcon(
-  color: string,
-  arrow: boolean,
-  glyph: IconGlyph,
-  contrastColor: string,
-): ImageData {
-  const size = 42
-  const canvas = document.createElement('canvas')
-  canvas.width = size
-  canvas.height = size
-  const ctx = canvas.getContext('2d')!
-
-  const cx = size / 2
-  const cy = size / 2
-  const haloR = size * 0.475
-
-  // .vhm--halo
-  ctx.beginPath()
-  ctx.arc(cx, cy, haloR, 0, Math.PI * 2)
-  ctx.fillStyle = contrastColor
-  ctx.shadowColor = 'rgba(0,0,0,0.35)'
-  ctx.shadowBlur = 4
-  ctx.shadowOffsetY = 1
-  ctx.fill()
-  ctx.shadowColor = 'transparent'
-
-  if (glyph === 'signal') {
-    const dotR = haloR * 0.737
-    ctx.beginPath()
-    ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
-    ctx.fillStyle = color
-    ctx.fill()
-    ctx.lineWidth = 2
-    ctx.strokeStyle = contrastColor
-    ctx.stroke()
-
-    // Three rising signal bars, only the shortest one lit.
-    const barW = 3.5
-    const gap = 1.75
-    const baseY = cy + 6.5
-    const heights = [5, 9, 13]
-    const left = cx - (barW * 3 + gap * 2) / 2
-    heights.forEach((h, i) => {
-      ctx.globalAlpha = i === 0 ? 1 : 0.35
-      ctx.fillStyle = contrastColor
-      ctx.fillRect(left + i * (barW + gap), baseY - h, barW, h)
-    })
-    ctx.globalAlpha = 1
-  } else if (glyph === 'paused') {
-    const dotR = haloR * 0.737
-    ctx.beginPath()
-    ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
-    ctx.fillStyle = color
-    ctx.fill()
-    ctx.lineWidth = 2
-    ctx.strokeStyle = contrastColor
-    ctx.stroke()
-
-    ctx.fillStyle = contrastColor
-    ctx.fillRect(cx - 5, cy - 7, 3.5, 14)
-    ctx.fillRect(cx + 1.5, cy - 7, 3.5, 14)
-  } else if (arrow) {
-    // .vhm__arrow: SVG path `M12 2 L20 21 L12 16 L4 21 Z`, viewBox 24, ~78%
-    // of the halo diameter (matches the 18px arrow inside a 19px halo).
-    const scale = ((haloR * 2) / 24) * 0.78
-    ctx.save()
-    ctx.translate(cx, cy)
-    ctx.scale(scale, scale)
-    ctx.translate(-12, -11.5)
-    ctx.beginPath()
-    ctx.moveTo(12, 2)
-    ctx.lineTo(20, 21)
-    ctx.lineTo(12, 16)
-    ctx.lineTo(4, 21)
-    ctx.closePath()
-    ctx.fillStyle = color
-    ctx.fill()
-    ctx.lineWidth = 1.5 / scale
-    ctx.strokeStyle = contrastColor
-    ctx.stroke()
-    ctx.restore()
-  } else {
-    // .vhm__dot: colored circle, 2px contrast border
-    const dotR = haloR * 0.737
-    const scale = ((haloR * 2) / 24) * 0.78
-    ctx.beginPath()
-    ctx.arc(cx, cy, dotR, 0, Math.PI * 2)
-    ctx.fillStyle = color
-    ctx.fill()
-    ctx.lineWidth = 1.5 / scale
-    ctx.strokeStyle = contrastColor
-    ctx.stroke()
-  }
-
-  return ctx.getImageData(0, 0, size, size)
-}
-
-function iconId(state: VehicleState, arrow: boolean): string {
-  return `vehicle-${arrow ? 'arrow' : 'dot'}-${state}`
-}
-
-function buildVehicleIcons(contrastColor: string): Record<string, ImageData> {
-  const icons: Record<string, ImageData> = {}
-  for (const [state, color] of Object.entries(STATE_COLORS) as [VehicleState, string][]) {
-    const glyph: IconGlyph = state === 'stopped' ? 'paused' : state === 'noSignal' ? 'signal' : 'none'
-    icons[iconId(state, true)] = drawVehicleIcon(color, true, glyph, contrastColor)
-    icons[iconId(state, false)] = drawVehicleIcon(color, false, glyph, contrastColor)
-  }
-  return icons
-}
-
-let vehicleIcons = buildVehicleIcons(markerContrastColor.value)
-
-function registerVehicleIcons() {
+/** Adds the images the fleet uses and the map doesn't have yet. */
+function registerVehicleImages() {
   const gl = map.map
   if (!gl) return
-  for (const [id, image] of Object.entries(vehicleIcons)) {
-    if (!gl.hasImage(id)) gl.addImage(id, image, { pixelRatio: 2 })
+  for (const [id, draw] of fleet.value.images) {
+    if (!gl.hasImage(id)) gl.addImage(id, draw(), { pixelRatio: PILL_PIXEL_RATIO })
   }
 }
 
 watch(
   () => map.isLoaded,
   (loaded) => {
-    if (!loaded) return
-    registerVehicleIcons()
-    // Re-add after a style swap (e.g. light/dark basemap change) drops the sprite.
-    map.map?.on('styleimagemissing', registerVehicleIcons)
+    // Re-add after a style swap (e.g. light/dark basemap change) drops the images.
+    if (loaded) map.map?.on('styleimagemissing', registerVehicleImages)
   },
   { immediate: true },
 )
-
-// The basemap style also swaps on color-mode change and usually drops the
-// sprite itself (caught by `styleimagemissing` above), but force-update any
-// icons still registered under the old colors too, in case the style swap
-// hasn't completed yet or doesn't end up dropping them.
-watch(markerContrastColor, (contrastColor) => {
-  vehicleIcons = buildVehicleIcons(contrastColor)
-  const gl = map.map
-  if (!gl) return
-  for (const [id, image] of Object.entries(vehicleIcons)) {
-    if (gl.hasImage(id)) gl.updateImage(id, image)
-    else gl.addImage(id, image, { pixelRatio: 2 })
-  }
-})
+// Runs before the render that hands the new features to the map, so their images are already there.
+watch([fleet, () => map.isLoaded], ([, loaded]) => loaded && registerVehicleImages(), { immediate: true })
 
 function onVehicleClick(e: { features?: { properties?: Record<string, unknown> }[] }) {
   if (tools.activeTool.value) return
@@ -593,7 +500,7 @@ watch(
     >
       <!-- <MglNavigationControl /> -->
 
-      <!-- `before` pins it below the vehicle icon layer explicitly — it's
+      <!-- `before` pins it below the vehicle layers explicitly — it's
            mounted lazily (see `networkFeedCode` above), well after the
            vehicle layer, so relying on maplibre's default "later-added
            layers paint on top" insertion order would put it above instead. -->
@@ -604,8 +511,7 @@ watch(
         :show-routes="visibleLayers.networkRoutes"
         :show-stops="visibleLayers.networkStops"
         :route-color-mode="routeColorMode"
-        before="vehicles-icons"
-        @cluster-click="expandNetworkStopCluster"
+        :before="FLEET_BOTTOM_LAYER"
       />
 
       <MglGeoJsonSource
@@ -615,7 +521,7 @@ watch(
       >
         <MglLineLayer
           layer-id="selected-vehicle-route-casing"
-          before="vehicles-icons"
+          :before="FLEET_BOTTOM_LAYER"
           :paint="{ 'line-color': '#0f172a', 'line-width': 8, 'line-opacity': 0.4 }"
           :layout="{
             'line-cap': 'round',
@@ -625,7 +531,7 @@ watch(
         />
         <MglLineLayer
           layer-id="selected-vehicle-route-line"
-          before="vehicles-icons"
+          :before="FLEET_BOTTOM_LAYER"
           :paint="{
             'line-color': '#dc2626',
             'line-width': 4,
@@ -646,7 +552,7 @@ watch(
       >
         <MglCircleLayer
           layer-id="selected-vehicle-stops-circles"
-          before="vehicles-icons"
+          :before="FLEET_BOTTOM_LAYER"
           :layout="{ visibility: visibleLayers.selectedTripStops ? 'visible' : 'none' }"
           :paint="{
             'circle-radius': ['match', ['get', 'state'], 'current', 6, 4],
@@ -665,7 +571,7 @@ watch(
         />
         <MglSymbolLayer
           layer-id="selected-vehicle-stops-labels"
-          before="vehicles-icons"
+          :before="FLEET_BOTTOM_LAYER"
           :minzoom="12"
           :layout="{
             'text-field': ['coalesce', ['get', 'label'], ['get', 'name']],
@@ -687,60 +593,11 @@ watch(
       </MglGeoJsonSource>
 
       <MglGeoJsonSource source-id="vehicles" :data="vehiclesGeoJson">
-        <MglSymbolLayer
-          layer-id="vehicles-icons"
-          :layout="{
-            'icon-image': [
-              'match',
-              ['get', 'state'],
-              'noSignal',
-              iconId('noSignal', false),
-              'stale',
-              ['case', ['get', 'hasBearing'], iconId('stale', true), iconId('stale', false)],
-              'stopped',
-              ['case', ['get', 'hasBearing'], iconId('stopped', true), iconId('stopped', false)],
-              'matched',
-              ['case', ['get', 'hasBearing'], iconId('matched', true), iconId('matched', false)],
-              [
-                'case',
-                ['get', 'hasBearing'],
-                iconId('unmatched', true),
-                iconId('unmatched', false),
-              ],
-            ],
-            // Draw the selected vehicle last so it stays on top of the rest of the fleet.
-            'symbol-sort-key': ['case', ['get', 'selected'], 1, 0],
-            'icon-size': ['case', ['get', 'selected'], 1.45, 1],
-            'icon-rotate': ['get', 'bearing'],
-            'icon-rotation-alignment': 'map',
-            'icon-allow-overlap': true,
-            'icon-ignore-placement': true,
-            // The vehicle number, above the arrow. It stays upright while the icon turns, and every
-            // vehicle keeps its number even where they crowd together.
-            'text-field': ['get', 'number'],
-            'text-font': ['noto_sans_bold'],
-            'text-size': ['case', ['get', 'selected'], 13, 11],
-            'text-anchor': 'bottom',
-            // In ems; the larger one clears the selected vehicle's halo.
-            'text-offset': ['case', ['get', 'selected'], ['literal', [0, -2.1]], ['literal', [0, -1.1]]],
-            'text-allow-overlap': true,
-            'text-ignore-placement': true,
-            visibility: visibleLayers.vehicle ? 'visible' : 'none',
-          }"
-          :paint="{
-            'text-color': colorMode.value === 'dark' ? '#f8fafc' : '#0f172a',
-            'text-halo-color': markerContrastColor,
-            'text-halo-width': 1.6,
-          }"
-          @click="onVehicleClick"
-        />
-        <!-- This must be declared after its `before` target. vue-maplibre-gl
-             adds child layers in declaration order once the source is ready. -->
+        <!-- vue-maplibre-gl adds child layers in declaration order, bottom first. -->
         <!-- A solid white backing disc so the colored ring above reads clearly
              against any basemap color, not just light ones. -->
         <MglCircleLayer
           layer-id="selected-vehicle-halo-backing"
-          before="vehicles-icons"
           :filter="['==', ['get', 'selected'], true]"
           :layout="{ visibility: visibleLayers.vehicle ? 'visible' : 'none' }"
           :paint="{
@@ -751,7 +608,6 @@ watch(
         />
         <MglCircleLayer
           layer-id="selected-vehicle-halo"
-          before="vehicles-icons"
           :filter="['==', ['get', 'selected'], true]"
           :layout="{ visibility: visibleLayers.vehicle ? 'visible' : 'none' }"
           :paint="{
@@ -763,6 +619,66 @@ watch(
             'circle-stroke-opacity': 1,
           }"
         />
+        <MglSymbolLayer
+          layer-id="vehicles-headings"
+          :filter="['==', ['get', 'hasBearing'], true]"
+          :layout="{
+            'icon-image': ['get', 'heading'],
+            'icon-size': vehicleIconSize,
+            'icon-rotate': ['get', 'bearing'],
+            'icon-rotation-alignment': 'map',
+            // Moves the arrow out to the pill's edge, in the direction it points.
+            'icon-offset': [
+              'interpolate',
+              ['linear'],
+              ['get', 'headingDistance'],
+              0,
+              ['literal', [0, 0]],
+              100,
+              ['literal', [0, -100]],
+            ],
+            'symbol-sort-key': vehicleSortKey,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            visibility: visibleLayers.vehicle ? 'visible' : 'none',
+          }"
+          :paint="{ 'icon-opacity': vehicleOpacity }"
+        />
+        <MglSymbolLayer
+          layer-id="vehicles-icons"
+          :layout="{
+            'icon-image': ['get', 'pill'],
+            'icon-size': vehicleIconSize,
+            'icon-rotation-alignment': 'viewport',
+            'symbol-sort-key': vehicleSortKey,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            // The vehicle's own number: over the city it would only bury the pills, so just the selected
+            // vehicle has it until the map is zoomed in.
+            'text-field': [
+              'step',
+              ['zoom'],
+              ['case', ['get', 'selected'], ['get', 'number'], ''],
+              14,
+              ['get', 'number'],
+            ],
+            'text-font': ['noto_sans_bold'],
+            'text-size': ['case', ['get', 'selected'], 13, 11],
+            'text-anchor': 'bottom',
+            // In ems; clears an arrow pointing up, and the selected vehicle's halo.
+            'text-offset': ['case', ['get', 'selected'], ['literal', [0, -2.1]], ['literal', [0, -1.9]]],
+            'text-allow-overlap': true,
+            'text-ignore-placement': true,
+            visibility: visibleLayers.vehicle ? 'visible' : 'none',
+          }"
+          :paint="{
+            'icon-opacity': vehicleOpacity,
+            'text-color': mapTheme === 'dark' ? '#f8fafc' : '#0f172a',
+            'text-halo-color': mapTheme === 'dark' ? '#000000' : '#ffffff',
+            'text-halo-width': 1.6,
+          }"
+          @click="onVehicleClick"
+        />
       </MglGeoJsonSource>
 
       <MglPopup
@@ -772,7 +688,7 @@ watch(
         :close-on-click="true"
         :close-button="false"
         anchor="bottom"
-        :offset="6"
+        :offset="18"
         max-width="22rem"
         class-name="vehicle-operation-popup"
         @close="activeVehicleId = null"

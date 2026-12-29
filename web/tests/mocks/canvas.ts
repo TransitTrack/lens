@@ -9,6 +9,9 @@ class MockCanvasRenderingContext2D {
   shadowBlur = 0
   shadowOffsetY = 0
   lineWidth = 1
+  font = ''
+  textAlign = ''
+  textBaseline = ''
 
   beginPath() {}
   closePath() {}
@@ -18,6 +21,10 @@ class MockCanvasRenderingContext2D {
   fill() {}
   stroke() {}
   fillRect() {}
+  fillText() {}
+  measureText(text: string) {
+    return { width: text.length * 7 } as TextMetrics
+  }
   save() {}
   restore() {}
   translate() {}

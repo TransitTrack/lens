@@ -1,4 +1,4 @@
-import { hexColor, routeTypeColor, routeTypeLabel } from '~/utils/gtfs'
+import { hexColor, legibleRouteColor, routeTypeColor, routeTypeLabel } from '~/utils/gtfs'
 import type { GeoJSON } from 'geojson'
 
 /** Properties the backend puts on each `kind: 'pattern'` feature. */
@@ -15,7 +15,9 @@ interface PatternProps {
 /** Feature properties carried on each route polyline — read by hover handlers. */
 export interface RouteLineProps {
   routeId: string
-  color: string
+  /** feed-published route colour, made readable on each map theme */
+  colorLight: string
+  colorDark: string
   /** fixed colour of the route's vehicle type (bus, tram, trolleybus…), per map theme */
   typeColorLight: string
   typeColorDark: string
@@ -41,9 +43,11 @@ export function useFeedGeometry(features: Ref<GeoJSON.Feature[]>) {
       .filter((f) => f.properties?.kind === 'pattern')
       .map((f) => {
         const p = f.properties as unknown as PatternProps
+        const color = hexColor(p.routeColor)
         const props: RouteLineProps = {
           routeId: p.routeId,
-          color: hexColor(p.routeColor),
+          colorLight: legibleRouteColor(color, 'light'),
+          colorDark: legibleRouteColor(color, 'dark'),
           typeColorLight: routeTypeColor(p.routeType, 'light'),
           typeColorDark: routeTypeColor(p.routeType, 'dark'),
           routeType: p.routeType ?? null,

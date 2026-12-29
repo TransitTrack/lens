@@ -84,7 +84,10 @@ export const MglSymbolLayer = defineComponent({
 /** Line layers draw nothing a test inspects: an inert probe carrying the layer id. */
 export const MglLineLayer = defineComponent({
   name: 'MglLineLayer',
-  props: { layerId: { type: String, required: true } },
+  props: {
+    layerId: { type: String, required: true },
+    paint: { type: Object, default: () => ({}) },
+  },
   setup: (props) => () => h('div', { class: 'mgl-line-layer-stub', 'data-layer-id': props.layerId }),
 })
 

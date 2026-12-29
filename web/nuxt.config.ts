@@ -104,7 +104,11 @@ export default defineNuxtConfig({
   vite: {
     optimizeDeps: {
       exclude: ['maplibre-gl'],
-      include: ['@indoorequal/vue-maplibre-gl', 'fflate'],
+      include: [
+        '@indoorequal/vue-maplibre-gl',
+        '@pinia/colada-plugin-auto-refetch',
+        'fflate'
+      ],
     },
   },
   nitro: {

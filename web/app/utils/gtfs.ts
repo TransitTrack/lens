@@ -109,6 +109,45 @@ export function hexColor(raw: string | null | undefined, fallback = '#64748b'): 
   return `#${expanded}`
 }
 
+/** What a colourless (black, grey or white) route turns into on the map where it would disappear. */
+const INVERTED_NEUTRAL: ThemedColor = { light: '#1f2430', dark: '#eceef2' }
+
+/**
+ * A feed-published route colour, made readable on the given map. Dark colours are lifted on the
+ * dark map and pale ones deepened on the light map, both keeping their hue; the rest stay as published.
+ */
+export function legibleRouteColor(hex: string, theme: MapTheme): string {
+  const { hue, saturation, lightness } = hexToHsl(hex)
+  const readable = theme === 'dark' ? lightness >= 0.42 : lightness <= 0.85
+  if (readable) return hex
+  // Pure white and black have no saturation; a near-grey tint is not worth keeping either.
+  if (saturation < 0.15) return INVERTED_NEUTRAL[theme]
+  return theme === 'dark'
+    ? hslToHex(hue, saturation, 0.45 + lightness * 0.3)
+    : hslToHex(hue, Math.min(saturation * 1.2, 1), 0.7)
+}
+
+/** Hue in degrees, saturation and lightness in 0–1. */
+function hexToHsl(hex: string): { hue: number; saturation: number; lightness: number } {
+  const [r, g, b] = hex.slice(1).match(/.{2}/g)!.map((part) => Number.parseInt(part, 16) / 255) as [number, number, number]
+  const max = Math.max(r, g, b)
+  const chroma = max - Math.min(r, g, b)
+  const lightness = max - chroma / 2
+  if (chroma === 0) return { hue: 0, saturation: 0, lightness }
+  const sextant = max === r ? (g - b) / chroma : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4
+  return { hue: (sextant * 60 + 360) % 360, saturation: chroma / (1 - Math.abs(2 * lightness - 1)), lightness }
+}
+
+function hslToHex(hue: number, saturation: number, lightness: number): string {
+  const amplitude = saturation * Math.min(lightness, 1 - lightness)
+  const channel = (offset: number) => {
+    const k = (offset + hue / 30) % 12
+    const value = lightness - amplitude * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    return Math.round(value * 255).toString(16).padStart(2, '0')
+  }
+  return `#${channel(0)}${channel(8)}${channel(4)}`
+}
+
 export function routeTextColor(routeColor: string, declared: string | null | undefined): string {
   const candidate = declared ? hexColor(declared) : null
   if (candidate && contrastRatio(routeColor, candidate) >= 4.5) return candidate
