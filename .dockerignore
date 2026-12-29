@@ -8,6 +8,8 @@
 .superpowers
 build
 web
+web-shared
+rider
 docs
 docker
 *.md

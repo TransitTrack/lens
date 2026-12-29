@@ -92,3 +92,34 @@ jobs:
           else
             echo "### i18n:check: locale problems found ❌ (run \`pnpm i18n:check --strict\` in web/)" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  rider:
+    name: eslint, types and locales (rider app)
+    runs-on: ubuntu-latest
+    env:
+      AGENCY: stpt
+    defaults:
+      run:
+        working-directory: rider
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: rider/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: rider/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run lint
+
+      - run: pnpm run typecheck
+        if: ${{ !cancelled() }}
+
+      - run: pnpm i18n:check --strict
+        if: ${{ !cancelled() }}
