@@ -170,6 +170,44 @@ jobs:
             [ -n "$tag" ] && docker push "$tag"
           done <<< "${{ steps.meta.outputs.tags }}"
 
+  # Catches a broken native project; store builds are signed and uploaded elsewhere.
+  rider-android:
+    name: Rider app (Android, debug)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rider
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: rider/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: rider/pnpm-lock.yaml
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the web app into the native projects
+        run: pnpm build:app
+        env:
+          AGENCY: stpt
+
+      - name: Assemble
+        run: ./gradlew assembleDebug --no-daemon
+        working-directory: rider/android
+
   helm-chart:
     name: Helm chart
     runs-on: ubuntu-latest
