@@ -226,7 +226,7 @@ its own image and is **off by default** in the Helm chart —
 `frontend.enabled: false`.
 
 ```bash
-docker build --build-context transittrack-docs=docs -t lens-web:local web/
+docker build --build-context transittrack-docs=docs --build-context transittrack-shared=web-shared -t lens-web:local web/
 ```
 
 The `transittrack-docs` build context bakes this `docs/` directory into the
