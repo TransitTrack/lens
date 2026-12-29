@@ -1,0 +1,86 @@
+package eu.transittrack.rider
+
+import kotlin.test.Test
+
+import assertk.assertThat
+import assertk.assertions.containsExactlyInAnyOrder
+import assertk.assertions.isEqualTo
+import assertk.assertions.isNull
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.TestInstance
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.context.annotation.Primary
+
+import eu.transittrack.gtfs.download.FeedDownloader
+import eu.transittrack.gtfs.feed.FeedInput
+import eu.transittrack.gtfs.feed.GtfsFeedService
+import eu.transittrack.gtfs.ingest.IngestionService
+import eu.transittrack.gtfs.support.FixtureDownloader
+import eu.transittrack.support.PostgresPerClassTest
+
+@SpringBootTest(
+    classes = [eu.transittrack.Application::class],
+    properties = ["transittrack.rider.feeds.g.min-app-version=1.2.0"],
+)
+@Import(RiderNetworkServiceTest.Stub::class)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class RiderNetworkServiceTest(
+    @Autowired val service: RiderNetworkService,
+    @Autowired val gate: RiderFeedGate,
+    @Autowired val feedService: GtfsFeedService,
+    @Autowired val ingestion: IngestionService,
+) : PostgresPerClassTest() {
+    @TestConfiguration(proxyBeanMethods = false)
+    class Stub {
+        @Bean
+        @Primary
+        fun dl(): FeedDownloader = FixtureDownloader("schedule-sample")
+    }
+
+    @BeforeAll
+    fun ingest() {
+        truncateBeforeFixture()
+        feedService.register(FeedInput("g", "G", null, "http://x/g.zip", null))
+        ingestion.ingestBlocking("g")
+    }
+
+    @Test
+    fun `network has the agency, its lines and every stop with the lines calling there`() {
+        val network = service.network(gate.open("g"))
+
+        assertThat(network.agencyName).isEqualTo("Sample")
+        assertThat(network.timeZone).isEqualTo("Europe/Warsaw")
+        assertThat(network.minAppVersion).isEqualTo("1.2.0")
+        val route = network.routes.single()
+        assertThat(route.routeId).isEqualTo("RA")
+        assertThat(route.shortName).isEqualTo("A")
+        assertThat(route.type).isEqualTo(3)
+        assertThat(network.stops.map { it.id }).containsExactlyInAnyOrder("S1", "S2", "S3", "S4")
+        network.stops.forEach { stop -> assertThat(stop.platforms.single().routeIds).isEqualTo(listOf("RA")) }
+    }
+
+    @Test
+    fun `route lists the stops of each variant, most frequent first`() {
+        val patterns = service.route(gate.open("g"), "RA")!!.patterns
+
+        assertThat(patterns.map { it.tripCount }).isEqualTo(patterns.map { it.tripCount }.sortedDescending())
+        assertThat(patterns.first().tripCount).isEqualTo(2)
+        assertThat(patterns.first().directionId).isEqualTo(0)
+        assertThat(patterns.first().stopIds).isEqualTo(listOf("S1", "S2", "S3", "S4"))
+        assertThat(patterns.map { it.stopIds }).containsExactlyInAnyOrder(
+            listOf("S1", "S2", "S3", "S4"),
+            listOf("S1", "S3", "S4"),
+            listOf("S4", "S3", "S2", "S1"),
+            listOf("S1", "S2"),
+        )
+    }
+
+    @Test
+    fun `an unknown route is null`() {
+        assertThat(service.route(gate.open("g"), "nope")).isNull()
+    }
+}
