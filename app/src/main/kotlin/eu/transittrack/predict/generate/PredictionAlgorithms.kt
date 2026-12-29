@@ -11,9 +11,19 @@ import eu.transittrack.avl.match.MatchContext
 import eu.transittrack.avl.match.PatternGeometry
 import eu.transittrack.avl.match.serviceDayStart
 import eu.transittrack.predict.PredictionAlgorithm
-import eu.transittrack.predict.learn.FIRST_STOP_RADIUS_M
 import eu.transittrack.predict.learn.stopDistanceM
 import eu.transittrack.predict.learn.stopReachedAtM
+
+/**
+ * A vehicle within this distance of its trip's start is still predicted from the first stop.
+ * Vehicles wait anywhere along a terminus, not just at its stop: almost all that report from within
+ * this distance before their scheduled departure are still waiting, while further out as many trips
+ * have already left. One that leaves early is held only until it is past it.
+ *
+ * Deliberately wider than [eu.transittrack.predict.learn.FIRST_STOP_RADIUS_M], which times when a
+ * vehicle left the first stop and so feeds the learned travel times.
+ */
+internal const val WAITING_AT_START_RADIUS_M = 50.0
 
 /**
  * Walks the current trip's remaining stop paths (from [fromStopPathIndex] to its last stop), then
@@ -21,9 +31,9 @@ import eu.transittrack.predict.learn.stopReachedAtM
  * index 0. Stops early once the block runs out of trips or requires an unmodelled deadhead.
  *
  * The first horizon stop carries the share of its stop path still ahead of [distanceAlongTripM].
- * A vehicle still standing at its trip's first stop (within [FIRST_STOP_RADIUS_M] of the start)
- * gets that first stop in its horizon, so strategies can hold it until its scheduled departure; one
- * that already reached its trip's last stop (see [stopReachedAtM]) no longer has it in its horizon.
+ * A vehicle still waiting at its trip's start (within [WAITING_AT_START_RADIUS_M] of it) gets the
+ * first stop in its horizon, so strategies can hold it until its scheduled departure; one that
+ * already reached its trip's last stop (see [stopReachedAtM]) no longer has it in its horizon.
  */
 fun buildHorizon(
     currentTripRowId: Long,
@@ -40,7 +50,7 @@ fun buildHorizon(
         val geom = ctx.patternGeometry(patternId)
         val stopCount = geom?.stopPathCumM?.size ?: 0
         if (hops == 0) {
-            val standingAtStart = fromStopPathIndex <= 1 && distanceAlongTripM <= FIRST_STOP_RADIUS_M
+            val standingAtStart = fromStopPathIndex <= 1 && distanceAlongTripM <= WAITING_AT_START_RADIUS_M
             val fromIndex = if (standingAtStart) 0 else fromStopPathIndex
             val reachedLastStop =
                 geom != null && stopCount > 1 && distanceAlongTripM >= stopReachedAtM(stopCount - 1, geom.stopPathCumM, geom.line.lengthM)

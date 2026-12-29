@@ -137,6 +137,22 @@ class ScheduleAdherenceAlgorithmTest(
     }
 
     @Test
+    fun `buildHorizon keeps the first stop for a vehicle waiting further along the terminus`() {
+        val ctx = factory.open(avlFeed)!!
+        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+
+        fun firstStopAt(alongM: Double) =
+            buildHorizon(trip.id!!, trip.tripPatternId!!, fromStopPathIndex = 1, alongM, ctx)
+                .first()
+                .stopPathIndex
+
+        assertThat(firstStopAt(24.0)).isEqualTo(0)
+        assertThat(firstStopAt(50.0)).isEqualTo(0)
+        // Beyond the bay it has left, even ahead of schedule.
+        assertThat(firstStopAt(51.0)).isEqualTo(1)
+    }
+
+    @Test
     fun `buildHorizon drops the last stop once the vehicle reached it`() {
         val ctx = factory.open(avlFeed)!!
         val trip = trips.findByTripId(ctx.revisionId, "T1")!!
@@ -191,6 +207,26 @@ class ScheduleAdherenceAlgorithmTest(
         val arrival1 = schedule.first { it.stopPathIndex == 1 }.arrivalSec!!
         assertThat(stop0.predictedDepartureTs).isEqualTo(serviceSecToInstant(serviceDate, departure0, ctx.zone))
         assertThat(stop1.predictedArrivalTs).isEqualTo(serviceSecToInstant(serviceDate, arrival1, ctx.zone))
+    }
+
+    @Test
+    fun `a vehicle waiting further along the terminus is held until its scheduled departure`() {
+        val ctx = factory.open(avlFeed)!!
+        val trip = trips.findByTripId(ctx.revisionId, "T1")!!
+        val schedule = ctx.scheduleOf(trip.id!!)
+
+        fun arrivalAtStop1(alongM: Double): Instant? {
+            val horizon = buildHorizon(trip.id!!, trip.tripPatternId!!, fromStopPathIndex = 1, alongM, ctx)
+            return ScheduleAdherenceAlgorithm()
+                .predict(horizon, serviceDate, adherenceSec = -300, startTs = Instant.EPOCH, ctx)
+                .first { it.tripRowId == trip.id && it.stopPathIndex == 1 }
+                .predictedArrivalTs
+        }
+
+        val scheduled = serviceSecToInstant(serviceDate, schedule.first { it.stopPathIndex == 1 }.arrivalSec!!, ctx.zone)
+        assertThat(arrivalAtStop1(24.0)).isEqualTo(scheduled)
+        // One that really left five minutes early isn't held any more.
+        assertThat(arrivalAtStop1(midPath1(ctx, trip.tripPatternId!!))).isEqualTo(scheduled.minusSeconds(300))
     }
 
     @Test
