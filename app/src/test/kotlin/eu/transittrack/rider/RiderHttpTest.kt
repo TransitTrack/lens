@@ -156,4 +156,17 @@ class RiderHttpTest(
         assertThat(String(send("/rider/v1/g/departures?stopIds=$tooMany").body())).contains("at most 30")
         assertThat(send("/rider/v1/unknown/departures?stopIds=S2").statusCode()).isEqualTo(404)
     }
+
+    @Test
+    fun `vehicles are never stored and need between 1 and 20 lines`() {
+        val response = send("/rider/v1/g/vehicles?routeIds=RA")
+        assertThat(response.statusCode()).isEqualTo(200)
+        assertThat(response.header("Cache-Control")).isEqualTo("no-store")
+        assertThat(String(response.body())).isEqualTo("[]")
+
+        val tooMany = (1..21).joinToString(",") { "R$it" }
+        for (query in listOf("", "?routeIds=", "?routeIds=$tooMany")) {
+            assertThat(send("/rider/v1/g/vehicles$query").statusCode()).isEqualTo(400)
+        }
+    }
 }

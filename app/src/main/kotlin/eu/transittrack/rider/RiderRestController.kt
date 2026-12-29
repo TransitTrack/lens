@@ -20,10 +20,12 @@ import eu.transittrack.Role
 import eu.transittrack.rest.found
 import eu.transittrack.rider.generated.api.DeparturesApi
 import eu.transittrack.rider.generated.api.NetworkApi
+import eu.transittrack.rider.generated.api.VehiclesApi
 import eu.transittrack.rider.generated.model.Problem
 import eu.transittrack.rider.generated.model.RiderDepartures
 import eu.transittrack.rider.generated.model.RiderNetwork
 import eu.transittrack.rider.generated.model.RiderRouteDetail
+import eu.transittrack.rider.generated.model.RiderVehicle
 import eu.transittrack.schedule.read.FeedGeometryService
 
 /** The public, read-only API of the rider app (`api-contract/rider-openapi.yaml`). */
@@ -35,8 +37,10 @@ class RiderRestController(
     private val networks: RiderNetworkService,
     private val geometry: FeedGeometryService,
     private val departures: DepartureService,
+    private val vehicles: RiderVehicleService,
 ) : NetworkApi,
-    DeparturesApi {
+    DeparturesApi,
+    VehiclesApi {
     override fun riderNetwork(feedCode: String): ResponseEntity<RiderNetwork> =
         ResponseEntity
             .ok()
@@ -64,10 +68,28 @@ class RiderRestController(
         stopIds: List<String>,
     ): ResponseEntity<RiderDepartures> {
         val feed = gate.open(feedCode)
-        val asked = stopIds.filter { it.isNotBlank() }
-        require(asked.isNotEmpty()) { "stopIds needs at least one stop" }
-        require(asked.size <= MAX_STOPS) { "stopIds takes at most $MAX_STOPS stops" }
+        val asked = ids("stopIds", stopIds, MAX_STOPS)
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(departures.departures(feed, asked))
+    }
+
+    override fun riderVehicles(
+        feedCode: String,
+        routeIds: List<String>,
+    ): ResponseEntity<List<RiderVehicle>> {
+        val feed = gate.open(feedCode)
+        val asked = ids("routeIds", routeIds, MAX_ROUTES).toSet()
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(vehicles.vehicles(feed, asked))
+    }
+
+    private fun ids(
+        name: String,
+        given: List<String>,
+        max: Int,
+    ): List<String> {
+        val ids = given.filter { it.isNotBlank() }
+        require(ids.isNotEmpty()) { "$name needs at least one id" }
+        require(ids.size <= max) { "$name takes at most $max ids" }
+        return ids
     }
 
     /** Spring's own errors (unknown line, missing parameter) as problems too, like the ones `RestExceptionHandler` maps. */
@@ -82,5 +104,6 @@ class RiderRestController(
 
     private companion object {
         const val MAX_STOPS = 30
+        const val MAX_ROUTES = 20
     }
 }
