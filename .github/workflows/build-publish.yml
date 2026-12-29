@@ -270,7 +270,7 @@ jobs:
 
   # Catches a broken native project; store builds are signed and uploaded elsewhere.
   rider-android:
-    name: Rider app (Android, debug)
+    name: Rider app (Android)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -303,7 +303,8 @@ jobs:
           AGENCY: stpt
 
       - name: Assemble
-        run: ./gradlew assembleDebug --no-daemon
+        # Release too, unsigned: only there is unused code removed, which can break an app.
+        run: ./gradlew assembleDebug assembleRelease --no-daemon
         working-directory: rider/android
 
   helm-chart:
