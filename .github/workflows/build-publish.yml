@@ -1,7 +1,7 @@
 name: Build & publish
 
-# Builds the backend jar/image, the frontend image, and packages the Helm chart. Every push and PR
-# builds and Trivy-scans both images (catching a broken Dockerfile or a newly-introduced image
+# Builds the backend jar/image, the frontend and rider images, and packages the Helm chart. Every push
+# and PR builds and Trivy-scans all images (catching a broken Dockerfile or a newly-introduced image
 # vulnerability before merge); only a push to main or a `v*` tag actually pushes anything to GHCR,
 # so a PR never needs registry credentials at all.
 on:
@@ -153,6 +153,104 @@ jobs:
         with:
           name: trivy-frontend-image-sarif
           path: trivy-frontend-image.sarif
+          retention-days: 14
+
+      - name: Log in to ${{ env.REGISTRY }}
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        if: github.event_name != 'pull_request'
+        run: |
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && docker push "$tag"
+          done <<< "${{ steps.meta.outputs.tags }}"
+
+  rider-agencies:
+    name: List the rider agencies
+    runs-on: ubuntu-latest
+    outputs:
+      agencies: ${{ steps.list.outputs.agencies }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: list
+        run: echo "agencies=$(find rider/agencies -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+
+  # One website per agency, which is also the public way to the rider API.
+  rider-image:
+    name: Rider site image (${{ matrix.agency }})
+    needs: rider-agencies
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        agency: ${{ fromJSON(needs.rider-agencies.outputs.agencies) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compute lowercase image name
+        id: repo
+        run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')-rider-${{ matrix.agency }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=sha
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: rider
+          build-args: AGENCY=${{ matrix.agency }}
+          build-contexts: transittrack-shared=web-shared
+          push: false
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=rider-image-${{ matrix.agency }}
+          cache-to: type=gha,mode=max,scope=rider-image-${{ matrix.agency }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
+      - name: Check what the image lets through
+        run: node --test rider/tests/host/host.check.ts
+        env:
+          IMAGE: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+
+      - name: Trivy scan (rider image)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+          format: sarif
+          output: trivy-rider-${{ matrix.agency }}-image.sarif
+          severity: CRITICAL,HIGH,MEDIUM
+          exit-code: "0"
+
+      - name: Upload SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-rider-${{ matrix.agency }}-image.sarif
+          category: trivy-rider-${{ matrix.agency }}-image
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-rider-${{ matrix.agency }}-image-sarif
+          path: trivy-rider-${{ matrix.agency }}-image.sarif
           retention-days: 14
 
       - name: Log in to ${{ env.REGISTRY }}

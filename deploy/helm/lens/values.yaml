@@ -33,6 +33,21 @@ frontend:
   # "use the in-cluster api Service" (see templates/frontend-deployment.yaml).
   backendUrl: ""
 
+rider:
+  enabled: false   # optional: the passengers' websites, one per agency, and the public way to /rider/v1/
+  pullPolicy: IfNotPresent
+  service:
+    port: 80
+  # Backend the sites pass /rider/v1/ to. Empty (default) means "use the in-cluster api Service".
+  backendUrl: ""
+  # Addresses of the ingress. Its X-Forwarded-For tells riders apart; without this they all
+  # share one limit of 100 requests/s.
+  trustedProxyCidr: 127.0.0.1/32
+  # - agency: stpt            # a folder in rider/agencies
+  #   image: ghcr.io/<owner>/<repo>-rider-stpt:<tag>
+  #   replicaCount: 2
+  sites: []
+
 postgres:
   host: lens-postgres
   port: 5432

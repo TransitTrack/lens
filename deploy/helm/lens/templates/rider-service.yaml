@@ -1,0 +1,19 @@
+{{- if .Values.rider.enabled }}
+{{- range .Values.rider.sites }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lens.fullname" $ }}-rider-{{ .agency }}
+  labels:
+    {{- include "lens.labels" $ | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ include "lens.fullname" $ }}
+    lens.role: rider
+    lens.agency: {{ .agency | quote }}
+  ports:
+    - port: {{ $.Values.rider.service.port }}
+      targetPort: 80
+{{- end }}
+{{- end }}
