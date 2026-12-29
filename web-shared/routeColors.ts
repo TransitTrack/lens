@@ -110,7 +110,10 @@ function hslToHex(hue: number, saturation: number, lightness: number): string {
 export function routeTextColor(routeColor: string, declared: string | null | undefined): string {
   const candidate = declared ? hexColor(declared) : null
   if (candidate && contrastRatio(routeColor, candidate) >= 4.5) return candidate
-  return relativeLuminance(routeColor) > 0.35 ? '#18181b' : '#fafafa'
+  const soft = relativeLuminance(routeColor) > 0.35 ? '#18181b' : '#fafafa'
+  if (contrastRatio(routeColor, soft) >= 4.5) return soft
+  // On a middling colour only one of pure black and white is readable, and one always is.
+  return contrastRatio(routeColor, '#000000') >= 4.5 ? '#000000' : '#ffffff'
 }
 
 function relativeLuminance(hex: string): number {
