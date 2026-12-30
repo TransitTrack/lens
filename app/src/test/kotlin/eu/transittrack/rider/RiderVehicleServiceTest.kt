@@ -122,6 +122,14 @@ class RiderVehicleServiceTest {
     }
 
     @Test
+    fun `without lines every visible vehicle is given, but none of a hidden line`() {
+        whenever(vehicles.findByFeedCode("live")).thenReturn(listOf(state("1"), state("2", patternId = 2)))
+        whenever(routes.findByRouteIds(eq(7L), any())).thenReturn(listOf(route("R1"), route("R2", hidden = true)))
+
+        assertThat(service.vehicles(feed, null).map { it.id }).isEqualTo(listOf("1"))
+    }
+
+    @Test
     fun `one read serves riders of every line`() {
         whenever(vehicles.findByFeedCode("live")).thenReturn(listOf(state("1"), state("2", patternId = 2)))
 

@@ -69,10 +69,10 @@ class RiderRestController(
 
     override fun riderVehicles(
         feedCode: String,
-        routeIds: List<String>,
+        routeIds: List<String>?,
     ): ResponseEntity<List<RiderVehicle>> {
         val feed = gate.open(feedCode)
-        val asked = ids("routeIds", routeIds, MAX_ROUTES).toSet()
+        val asked = routeIds?.let { ids("routeIds", it, MAX_ROUTES).toSet() }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(vehicles.vehicles(feed, asked))
     }
 

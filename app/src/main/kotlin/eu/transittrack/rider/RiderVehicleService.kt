@@ -28,10 +28,11 @@ class RiderVehicleService(
 ) {
     private val visible = Caffeine.newBuilder().expireAfterWrite(props.liveCacheTtl).build<RiderFeed, List<RiderVehicle>>(::load)
 
+    /** Those on [routeIds], or on every line when it is null. */
     fun vehicles(
         feed: RiderFeed,
-        routeIds: Set<String>,
-    ): List<RiderVehicle> = visible.get(feed).filter { it.routeId in routeIds }
+        routeIds: Set<String>?,
+    ): List<RiderVehicle> = visible.get(feed).let { all -> if (routeIds == null) all else all.filter { it.routeId in routeIds } }
 
     private fun load(feed: RiderFeed): List<RiderVehicle> {
         val now = clock.instant()

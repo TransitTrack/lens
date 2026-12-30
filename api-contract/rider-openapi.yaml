@@ -107,13 +107,13 @@ paths:
       operationId: riderVehicles
       tags:
       - Vehicles
-      summary: Vehicles in service on the given lines that reported recently.
+      summary: Vehicles in service that reported recently, on the given lines or on all.
       parameters:
       - $ref: '#/components/parameters/FeedCode'
       - name: routeIds
         in: query
-        required: true
-        description: Route ids, comma separated.
+        required: false
+        description: Route ids, comma separated. Without it, vehicles of every line.
         explode: false
         schema:
           type: array

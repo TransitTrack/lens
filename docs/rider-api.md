@@ -13,7 +13,7 @@ feed for dispatchers doesn't publish it.
 | `/geometry` | Shapes of the lines and stops in `/network`, gzipped GeoJSON | `ETag`, revalidate |
 | `/routes/{routeId}` | Variants of a line with their stops | `ETag` |
 | `/departures?stopIds=a,b` | Next departures of 1–30 platforms | `no-store` |
-| `/vehicles?routeIds=a,b` | Vehicles in service on 1–20 lines | `no-store` |
+| `/vehicles`, `/vehicles?routeIds=a,b` | Vehicles in service on all lines, or on 1–20 given ones | `no-store` |
 
 Errors are `application/problem+json`. A stop that is no longer in the timetable isn't an error: it is named in
 `unknownStopIds` and the other stops are still answered.
