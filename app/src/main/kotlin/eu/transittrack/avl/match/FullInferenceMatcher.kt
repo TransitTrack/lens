@@ -1,6 +1,7 @@
 package eu.transittrack.avl.match
 
 import java.time.Duration
+import java.time.LocalDate
 import kotlin.math.abs
 
 import org.slf4j.LoggerFactory
@@ -21,7 +22,9 @@ import eu.transittrack.gtfs.model.Trip
  * be put on whichever other route runs nearby, and continuity would then keep it there.
  *
  * A scheduled trip another vehicle holds (see [TripClaims]) is offered only to a vehicle clearly
- * closer to its schedule (`match.takeoverMarginSec`), so vehicles don't pile up on one trip.
+ * closer to its schedule (`match.takeoverMarginSec`), so vehicles don't pile up on one trip. So is a
+ * trip another vehicle has already served to its end: a vehicle passing along its route later, on
+ * the way to the depot or to another trip, isn't running it a second time.
  *
  * Moving a vehicle off a trip it can still be running (`match.switchConfirmations`) or onto a trip
  * another vehicle holds (`match.takeoverConfirmations`) takes that many consecutive observations;
@@ -150,6 +153,10 @@ class FullInferenceMatcher(
                     )
                 if (implausible(t, raw)) return@mapNotNull null.also { rejected(t, "schedule_bounds") }
                 val adherence = raw?.takeIf { abs(it) <= TemporalMatcher.MAX_ABS_ADHERENCE_SEC }
+                if (alreadyServed(t, adherence, report, prev, schedule, serviceDate, ctx, claims)) {
+                    rejected(t, "already_served")
+                    return@mapNotNull null
+                }
                 val holder = if (t.noSchedule == true || t.frequencyBased == true) {
                     null
                 } else {
@@ -317,6 +324,36 @@ class FullInferenceMatcher(
             challenger == null -> false
             else -> abs(challenger) + cfg.takeoverMarginSec <= abs(holder)
         }
+
+    /**
+     * Whether another vehicle has already served [t] to its end, and closely enough to schedule that
+     * this one, at [adherence], isn't the vehicle that really runs it (the [takesOver] rule, so a
+     * vehicle that only strayed over the last leg far too early doesn't block the real one). A
+     * vehicle already on [t] keeps it. Frequency-based and unscheduled trips are run repeatedly.
+     */
+    private fun alreadyServed(
+        t: Trip,
+        adherence: Int?,
+        report: AvlReportView,
+        prev: VehicleStateView?,
+        schedule: List<SchedulePoint>,
+        serviceDate: LocalDate,
+        ctx: MatchContext,
+        claims: TripClaims,
+    ): Boolean {
+        if (t.noSchedule == true || t.frequencyBased == true || prev?.tripRowId == t.id) return false
+
+        fun adherenceAt(end: TripEnd): Int? {
+            val stop = schedule.getOrNull(end.stopPathIndex) ?: return null
+            val scheduledSec = stop.arrivalSec ?: stop.departureSec ?: return null
+            return TemporalMatcher.toServiceSeconds(end.at, ctx.zone, serviceDate) - scheduledSec
+        }
+        val (end, endAdherence) = claims
+            .endsOf(t.id!!, report.ts)
+            .mapNotNull { end -> adherenceAt(end)?.let { end to it } }
+            .minByOrNull { (_, endAdherence) -> abs(endAdherence) } ?: return false
+        return end.vehicleId != report.vehicleId && !takesOver(adherence, endAdherence)
+    }
 
     /**
      * Whether the vehicle is standing at [t]'s terminus after the trip is over (past its scheduled

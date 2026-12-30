@@ -24,6 +24,7 @@ import eu.transittrack.avl.model.VehicleMatch
 import eu.transittrack.avl.model.VehicleStateRepository
 import eu.transittrack.geo.Edge
 import eu.transittrack.geo.Point
+import eu.transittrack.predict.model.AvlStopCrossingRepository
 import eu.transittrack.util.concurrency.FeedLockCoordinator
 import eu.transittrack.util.concurrency.FeedReconciler
 import eu.transittrack.util.observability.TransitTrackMetrics
@@ -46,6 +47,7 @@ class AvlMatchProcessor(
     private val reports: AvlReportRowRepository,
     feeds: AvlFeedRepository,
     private val vehicleStates: VehicleStateRepository,
+    private val crossings: AvlStopCrossingRepository,
     private val contextFactory: AvlMatchContextFactory,
     matchers: List<VehicleMatcher>,
     private val writer: AvlWriter,
@@ -54,6 +56,11 @@ class AvlMatchProcessor(
     @Qualifier("avlFeedLockCoordinator") feedLocks: FeedLockCoordinator,
     @Value("\${spring.threads.virtual.enabled:false}") useVirtualThreads: Boolean,
 ) : FeedReconciler(feeds, feedLocks, "avl-match-", useVirtualThreads) {
+    private companion object {
+        /** Scheduled time allowed between a trip's next-to-last stop and its end. */
+        const val LAST_LEG_SEC = 1_800L
+    }
+
     private val cfg = props.match
     private val matchers: Map<AvlAssignmentMode, VehicleMatcher> = matchers.associateBy { it.mode }
 
@@ -86,7 +93,8 @@ class AvlMatchProcessor(
      *
      * On inferring feeds, vehicles are matched one after another against a shared [TripClaims] map,
      * seeded from `vehicle_state` and updated after every report, so an inferred trip is held by at
-     * most one vehicle. In a batch spanning several polls a vehicle can see another vehicle's newer
+     * most one vehicle. The map also carries the trips already served to their end ([tripEnds]), which
+     * are not given to another vehicle. In a batch spanning several polls a vehicle can see another vehicle's newer
      * state; `match.claimMaxAgeSec` bounds how far apart those reports can be. A trusted descriptor is
      * the feed's word, so TRUST_DESCRIPTOR feeds keep no claims.
      *
@@ -120,7 +128,7 @@ class AvlMatchProcessor(
         val claims =
             when (feed.assignmentMode) {
                 AvlAssignmentMode.FULL_INFERENCE, AvlAssignmentMode.DESCRIPTOR_THEN_INFER -> {
-                    TripClaims.of(vehiclesPreviousStates.values, cfg.claimMaxAgeSec)
+                    TripClaims.of(vehiclesPreviousStates.values, cfg.claimMaxAgeSec, tripEnds(feed.code, batch))
                 }
 
                 AvlAssignmentMode.TRUST_DESCRIPTOR -> {
@@ -182,6 +190,23 @@ class AvlMatchProcessor(
 
         stats.flush()
         return finish(processed)
+    }
+
+    /**
+     * The trips vehicles of the feed have served to their end, by trip, going back far enough from the
+     * oldest report of [batch] to cover every trip that can still be a candidate for it. They come from
+     * the stop passes the prediction pipeline records, so they survive a restart, but lag matching by
+     * one prediction cycle; until then the finishing vehicle's own claim protects the trip, unless it
+     * has already moved on to its next one. Without the prediction pipeline there are none.
+     */
+    private fun tripEnds(
+        feedCode: String,
+        batch: List<AvlReportRow>,
+    ): Map<Long, List<TripEnd>> {
+        val lookbackSec = cfg.maxEarlySec + cfg.candidateTimeSlackSec + LAST_LEG_SEC
+        return crossings
+            .findTripEnds(feedCode, batch.minOf { it.ts }.minusSeconds(lookbackSec), batch.maxOf { it.ts })
+            .groupBy({ it.tripRowId }, { TripEnd(it.vehicleId, it.stopPathIndex, it.observedAt) })
     }
 
     /** Accumulates one feed's persistence side effects so they can be flushed as a single batch. */

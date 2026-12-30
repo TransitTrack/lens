@@ -239,7 +239,14 @@ public so tests drive it directly. Per batch:
      `claim-max-age-sec`) is offered only to a vehicle closer to schedule by at
      least `takeover-margin-sec`, which then takes it over. Claims are seeded
      from `vehicle_state` and updated after every report in the batch.
-     Frequency-based and unscheduled trips are exempt from both, and
+     A trip another vehicle has already served to its end stays closed the same
+     way after that vehicle has moved on: a vehicle on no trip or another trip is
+     put on it only if it is closer to schedule than the one that served it, by
+     `takeover-margin-sec`. "Served to its end" means a recorded pass
+     (`avl_stop_crossing`) of the trip's last or next-to-last stop, so it needs
+     the prediction pipeline running; a trip its vehicle left earlier (a
+     breakdown, a swap) stays open.
+     Frequency-based and unscheduled trips are exempt from all of these, and
      `TRUST_DESCRIPTOR` feeds keep no claims.
    - **Route-only descriptors** (no trip id, no start time) leave every trip of
      the route and direction in play; `TRUST_DESCRIPTOR` then prefers the

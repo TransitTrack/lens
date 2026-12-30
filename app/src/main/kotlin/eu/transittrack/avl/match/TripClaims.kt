@@ -11,6 +11,13 @@ data class TripClaim(
     val scheduleAdherenceSec: Int?,
 )
 
+/** [vehicleId] passed stop [stopPathIndex], the last or next-to-last of a trip, at [at]: it served that trip to its end. */
+data class TripEnd(
+    val vehicleId: String,
+    val stopPathIndex: Int,
+    val at: Instant,
+)
+
 /**
  * Per-feed map of trip to the vehicle that currently holds it, so matchers can keep two vehicles
  * from being reported on the same trip when the feed carries no trip descriptors.
@@ -21,10 +28,14 @@ data class TripClaim(
  * state's `reportTs`; a failed report that kept its trip carries its own `reportTs`, while a vehicle
  * that went silent keeps the `reportTs` of its last report and so stops counting after `maxAgeSec`.
  *
+ * A claim says who is on a trip now; [endsOf] says who has already served it to its end, which
+ * outlives the claim: the vehicle goes on to its next trip, but nobody has to run this one again.
+ *
  * Not thread-safe: built and used within a single batch.
  */
 open class TripClaims(
     private val maxAgeSec: Int,
+    private val ends: Map<Long, List<TripEnd>> = emptyMap(),
 ) {
     private val byTrip = HashMap<Long, TripClaim>()
     private val tripByVehicle = HashMap<String, Long>()
@@ -39,6 +50,12 @@ open class TripClaims(
         if (claim.vehicleId == vehicleId) return null
         return claim.takeIf { abs(Duration.between(it.reportTs, at).seconds) <= maxAgeSec }
     }
+
+    /** The vehicles that served [tripRowId] to its end by [at]. */
+    open fun endsOf(
+        tripRowId: Long,
+        at: Instant,
+    ): List<TripEnd> = ends[tripRowId].orEmpty().filter { it.at <= at }
 
     /**
      * Applies [state]: a state without a trip releases the vehicle's claim. A matched state claims
@@ -73,13 +90,15 @@ open class TripClaims(
         /**
          * Claims seeded from [states]. When several states share a trip, only those within
          * [maxAgeSec] of the newest of them compete, and the one closest to schedule (no adherence
-         * last) holds it, so an old state never shadows a fresh holder.
+         * last) holds it, so an old state never shadows a fresh holder. [ends] are the trips already
+         * served to their end, by trip.
          */
         fun of(
             states: Collection<VehicleStateView>,
             maxAgeSec: Int,
+            ends: Map<Long, List<TripEnd>> = emptyMap(),
         ): TripClaims {
-            val claims = TripClaims(maxAgeSec)
+            val claims = TripClaims(maxAgeSec, ends)
             states
                 .filter { it.tripRowId != null }
                 .groupBy { it.tripRowId }

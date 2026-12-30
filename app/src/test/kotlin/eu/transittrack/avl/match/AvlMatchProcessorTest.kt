@@ -48,6 +48,8 @@ import eu.transittrack.gtfs.feed.GtfsFeedService
 import eu.transittrack.gtfs.ingest.IngestionService
 import eu.transittrack.gtfs.model.TripRepository
 import eu.transittrack.gtfs.support.FixtureDownloader
+import eu.transittrack.predict.PredictionProcessor
+import eu.transittrack.predict.model.AvlStopCrossingRepository
 import eu.transittrack.support.PostgresPerClassTest
 import eu.transittrack.util.concurrency.FeedLockCoordinator
 import eu.transittrack.util.paging.PageRequest
@@ -73,6 +75,8 @@ class AvlMatchProcessorTest(
     @Autowired val vehicleStates: VehicleStateRepository,
     @Autowired val vehicleMatches: VehicleMatchRepository,
     @Autowired val lockProvider: ExposedLockProvider,
+    @Autowired val predictor: PredictionProcessor,
+    @Autowired val crossings: AvlStopCrossingRepository,
 ) : PostgresPerClassTest() {
     @TestConfiguration(proxyBeanMethods = false)
     class Stub {
@@ -115,6 +119,7 @@ class AvlMatchProcessorTest(
 
     @AfterEach
     fun cleanup() {
+        crossings.deleteAll()
         vehicleMatches.deleteAll()
         vehicleStates.deleteAll()
         reports.deleteAll()
@@ -458,6 +463,47 @@ class AvlMatchProcessorTest(
 
         assertThat(stateOf("bus-stray").tripRowId).isNotEqualTo(trip.id)
         assertThat(stateOf("bus-real").tripRowId).isEqualTo(trip.id)
+    }
+
+    /** bus-a runs T1 on schedule from S2 to its last stop (08:30), and its stop passes are recorded. */
+    private fun runT1ToTheEnd(geom: PatternGeometry) {
+        insertReport("bus-a", stopPoint(geom, 1), ts(8, 10))
+        insertReport("bus-a", stopPoint(geom, 2), ts(8, 20))
+        insertReport("bus-a", geom.line.pointAt(geom.line.lengthM), ts(8, 30))
+        processor.processBatch()
+        predictor.processBatch()
+    }
+
+    @Test
+    fun `a trip one vehicle has finished isn't given to a late vehicle passing along its route`() {
+        val (trip, geom) = t1Geom()
+        runT1ToTheEnd(geom)
+        assertThat(stateOf("bus-a").tripRowId).isEqualTo(trip.id)
+
+        // Six minutes later bus-a's claim has expired; bus-b, on no trip, passes S2 26 minutes behind T1.
+        insertReport("bus-b", stopPoint(geom, 1), ts(8, 36))
+        processor.processBatch()
+        assertThat(stateOf("bus-b").tripRowId).isNotEqualTo(trip.id)
+
+        // Control: without bus-a's recorded stop passes the same report is matched to T1.
+        crossings.deleteAll()
+        insertReport("bus-c", stopPoint(geom, 1), ts(8, 36))
+        processor.processBatch()
+        assertThat(stateOf("bus-c").tripRowId).isEqualTo(trip.id)
+    }
+
+    @Test
+    fun `a trip one vehicle left before its last leg is still offered to another vehicle`() {
+        val (trip, geom) = t1Geom()
+        insertReport("bus-a", stopPoint(geom, 0), ts(8, 0))
+        insertReport("bus-a", stopPoint(geom, 1), ts(8, 10))
+        processor.processBatch()
+        predictor.processBatch()
+
+        insertReport("bus-b", stopPoint(geom, 1), ts(8, 25))
+        processor.processBatch()
+
+        assertThat(stateOf("bus-b").tripRowId).isEqualTo(trip.id)
     }
 
     @Test

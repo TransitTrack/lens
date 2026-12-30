@@ -778,4 +778,50 @@ class FullInferenceMatcherTest(
 
         assertThat(outcome.tripRowId()).isEqualTo(t5.id)
     }
+
+    /** [t1] served to its last stop (scheduled 08:30) by [vehicleId], [adh] seconds after schedule. */
+    private fun servedBy(
+        t1: Trip,
+        vehicleId: String,
+        adh: Long,
+    ) = TripClaims.of(emptyList(), 300, mapOf(t1.id!! to listOf(TripEnd(vehicleId, 3, at(8, 30).plusSeconds(adh)))))
+
+    /** T1, the only candidate, and a report at S3 at 08:45, 25 minutes behind T1's schedule. */
+    private fun t1LateAtS3(): Triple<MatchContext, Trip, AvlReportView> {
+        val base = factory.open(avlFeed)!!
+        val t1 = base.trip(trips.findByTripId(base.revisionId, "T1")!!.id!!)!!
+        val p = base.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(it.stopPathCumM[3]) }
+        return Triple(withOnlyCandidates(base, t1), t1, report(p.lat, p.lon, at(8, 45)))
+    }
+
+    @Test
+    fun `trip another vehicle has served to its end is not offered`() {
+        val (ctx, t1, r) = t1LateAtS3()
+
+        assertThat(matcher.match(r, prev = null, ctx, servedBy(t1, "other", adh = 200)).tripRowId()).isNull()
+        // Controls: the vehicle that served it, and an end still to come at the time of the report, don't block.
+        assertThat(matcher.match(r, prev = null, ctx, servedBy(t1, "v", adh = 200)).tripRowId()).isEqualTo(t1.id)
+        assertThat(matcher.match(r, prev = null, ctx, servedBy(t1, "other", adh = 1_000)).tripRowId()).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `vehicle already on a trip keeps it after another vehicle has served it`() {
+        val (ctx, t1, r) = t1LateAtS3()
+        val s3M = ctx.patternGeometry(t1.tripPatternId!!)!!.stopPathCumM[3]
+        val prev = prevOnTrip(t1.id!!, s3M - 50.0, reportTs = r.ts.minusSeconds(30))
+
+        assertThat(matcher.match(r, prev, ctx, servedBy(t1, "other", adh = 200)).tripRowId()).isEqualTo(t1.id)
+    }
+
+    @Test
+    fun `trip a vehicle ended far too early is still offered to one clearly closer to schedule`() {
+        val (ctx, t1, _) = t1LateAtS3()
+        val p = ctx.patternGeometry(t1.tripPatternId!!)!!.let { it.line.pointAt(it.stopPathCumM[2]) }
+        val onTime = report(p.lat, p.lon, at(8, 12))
+
+        // "other" was at T1's last stop at 08:11, 19 minutes early; "v" is at S2 two minutes late.
+        assertThat(matcher.match(onTime, prev = null, ctx, servedBy(t1, "other", adh = -1_140)).tripRowId()).isEqualTo(t1.id)
+        // Control: an end within the takeover margin of the schedule blocks it.
+        assertThat(matcher.match(report(p.lat, p.lon, at(8, 35)), prev = null, ctx, servedBy(t1, "other", adh = 0)).tripRowId()).isNull()
+    }
 }

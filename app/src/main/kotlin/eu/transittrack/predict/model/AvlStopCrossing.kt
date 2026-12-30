@@ -2,6 +2,7 @@ package eu.transittrack.predict.model
 
 import java.time.Instant
 
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -14,6 +15,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.minus
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -25,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional
 
 import eu.transittrack.avl.model.AvlFeedTable
 import eu.transittrack.db.RowTable
+import eu.transittrack.schedule.model.TripPatternTable
 
 class AvlStopCrossing(
     var feedCode: String,
@@ -189,6 +192,26 @@ class AvlStopCrossingRepository {
                 (AvlStopCrossingTable.feedCode eq feedCode) and (AvlStopCrossingTable.revisionId eq revisionId) and
                     (AvlStopCrossingTable.observedAt greaterEq since)
             }.mapTo(HashSet()) { it[AvlStopCrossingTable.tripRowId] to it[AvlStopCrossingTable.stopPathIndex] }
+
+    /**
+     * The passes of a trip's last or next-to-last stop observed in [from]..[to]: a vehicle with one was
+     * on the trip's last leg, so it served the trip to its end. Leaving the first stop of a two-stop
+     * trip doesn't count.
+     */
+    fun findTripEnds(
+        feedCode: String,
+        from: Instant,
+        to: Instant,
+    ): List<AvlStopCrossing> =
+        AvlStopCrossingTable
+            .join(TripPatternTable, JoinType.INNER, AvlStopCrossingTable.tripPatternId, TripPatternTable.id)
+            .select(AvlStopCrossingTable.columns)
+            .where {
+                (AvlStopCrossingTable.feedCode eq feedCode) and
+                    (AvlStopCrossingTable.observedAt greaterEq from) and (AvlStopCrossingTable.observedAt lessEq to) and
+                    (AvlStopCrossingTable.stopPathIndex greaterEq 1) and
+                    (AvlStopCrossingTable.stopPathIndex greaterEq TripPatternTable.stopCount - 2)
+            }.map(AvlStopCrossingTable::read)
 
     fun findAll(): List<AvlStopCrossing> = AvlStopCrossingTable.selectAll().map(AvlStopCrossingTable::read)
 
