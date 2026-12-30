@@ -15,6 +15,8 @@ feed for dispatchers doesn't publish it.
 | `/departures?stopIds=a,b` | Next departures of 1–30 platforms | `no-store` |
 | `/vehicles`, `/vehicles?routeIds=a,b` | Vehicles in service on all lines, or on 1–20 given ones | `no-store` |
 
+All vehicles of STPT at 15:08 on a working day: 134, in 28 kB, or 6 kB compressed.
+
 Errors are `application/problem+json`. A stop that is no longer in the timetable isn't an error: it is named in
 `unknownStopIds` and the other stops are still answered.
 
