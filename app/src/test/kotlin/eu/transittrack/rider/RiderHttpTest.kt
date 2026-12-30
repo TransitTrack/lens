@@ -95,6 +95,16 @@ class RiderHttpTest(
     }
 
     @Test
+    fun `the timetable of a stop is given for a week, and no further`() {
+        assertThat(send("/rider/v1/g/timetable?stopIds=S2").statusCode()).isEqualTo(200)
+        val lastDay = send("/rider/v1/g/timetable?stopIds=S2&day=6")
+        assertThat(lastDay.statusCode()).isEqualTo(200)
+        assertThat(lastDay.header("Cache-Control")).isEqualTo("no-store")
+        assertThat(send("/rider/v1/g/timetable?stopIds=S2&day=7").statusCode()).isEqualTo(400)
+        assertThat(send("/rider/v1/g/timetable?stopIds=").statusCode()).isEqualTo(400)
+    }
+
+    @Test
     fun `an app on another origin may read`() {
         val response = send("/rider/v1/g/network", headers = arrayOf("Origin" to "capacitor://localhost"))
 

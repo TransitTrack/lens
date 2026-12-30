@@ -91,6 +91,12 @@ paths:
           maxItems: 30
           items:
             type: string
+      - name: routeId
+        in: query
+        required: false
+        description: Only departures of this line.
+        schema:
+          type: string
       responses:
         '200':
           description: Successful response.
@@ -98,6 +104,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RiderDepartures'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+  /{feedCode}/timetable:
+    get:
+      operationId: riderTimetable
+      tags:
+      - Departures
+      summary: The timetable of the given platforms for one day, midnight to midnight, by line and destination. Without
+        live data, and without trips that run by frequency, which have no clock times.
+      parameters:
+      - $ref: '#/components/parameters/FeedCode'
+      - name: stopIds
+        in: query
+        required: true
+        description: Platform stop ids, comma separated.
+        explode: false
+        schema:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: string
+      - name: day
+        in: query
+        required: false
+        description: Days from today, in the agency's time zone.
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 6
+          default: 0
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiderDayTimetable'
         '400':
           $ref: '#/components/responses/Error400'
         '404':
@@ -343,6 +390,41 @@ components:
       - expectedAt
       - live
       - marginSec
+    RiderDayTimetable:
+      type: object
+      properties:
+        date:
+          type: string
+          description: The day, as YYYY-MM-DD.
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiderTimetableLine'
+      required:
+      - date
+      - lines
+    RiderTimetableLine:
+      type: object
+      properties:
+        routeId:
+          type: string
+        directionId:
+          anyOf:
+          - type: integer
+            format: int32
+          - type: 'null'
+        headsign:
+          anyOf:
+          - type: string
+          - type: 'null'
+        times:
+          type: array
+          description: Clock times in the agency's time zone, as HH:mm, earliest first.
+          items:
+            type: string
+      required:
+      - routeId
+      - times
     RiderVehicle:
       type: object
       properties:

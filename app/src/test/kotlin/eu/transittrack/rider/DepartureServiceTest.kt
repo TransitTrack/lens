@@ -58,6 +58,7 @@ import eu.transittrack.support.PostgresPerClassTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class DepartureServiceTest(
     @Autowired val service: DepartureService,
+    @Autowired val timetables: DayTimetableService,
     @Autowired val gate: RiderFeedGate,
     @Autowired val feedService: GtfsFeedService,
     @Autowired val ingestion: IngestionService,
@@ -166,6 +167,28 @@ class DepartureServiceTest(
         assertThat(first.routeId).isEqualTo("RA")
         assertThat(first.directionId).isEqualTo(0)
         assertThat(first.headsign).isEqualTo("To S4")
+    }
+
+    @Test
+    fun `one line alone can be asked for, without its stops counting as unknown`() {
+        val all = departures("S2").groupBy { it.routeId }
+        for ((routeId, expected) in all) {
+            val answer = service.departures(gate.open("g"), listOf("S2"), routeId)
+            assertThat(answer.departures.tripIds()).isEqualTo(expected.tripIds())
+        }
+        val none = service.departures(gate.open("g"), listOf("S2"), "nope")
+        assertThat(none.departures).isEmpty()
+        assertThat(none.unknownStopIds).isEmpty()
+    }
+
+    @Test
+    fun `the day's timetable has what already left too, in the agency's time`() {
+        val today = timetables.timetable(gate.open("g"), listOf("S2"), 0)
+
+        assertThat(today.date).isEqualTo("2026-09-07")
+        // 06:10 UTC is 08:10 in Warsaw.
+        assertThat("08:10" in today.lines.single { it.headsign == "To S4" && it.routeId == "RA" }.times).isTrue()
+        assertThat(timetables.timetable(gate.open("g"), listOf("S2"), 1).date).isEqualTo("2026-09-08")
     }
 
     @Test

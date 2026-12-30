@@ -20,6 +20,7 @@ import eu.transittrack.rider.generated.api.DeparturesApi
 import eu.transittrack.rider.generated.api.NetworkApi
 import eu.transittrack.rider.generated.api.VehiclesApi
 import eu.transittrack.rider.generated.model.Problem
+import eu.transittrack.rider.generated.model.RiderDayTimetable
 import eu.transittrack.rider.generated.model.RiderDepartures
 import eu.transittrack.rider.generated.model.RiderNetwork
 import eu.transittrack.rider.generated.model.RiderRouteDetail
@@ -33,6 +34,7 @@ class RiderRestController(
     private val gate: RiderFeedGate,
     private val networks: RiderNetworkService,
     private val departures: DepartureService,
+    private val timetables: DayTimetableService,
     private val vehicles: RiderVehicleService,
 ) : NetworkApi,
     DeparturesApi,
@@ -61,10 +63,22 @@ class RiderRestController(
     override fun riderDepartures(
         feedCode: String,
         stopIds: List<String>,
+        routeId: String?,
     ): ResponseEntity<RiderDepartures> {
         val feed = gate.open(feedCode)
         val asked = ids("stopIds", stopIds, MAX_STOPS)
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(departures.departures(feed, asked))
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(departures.departures(feed, asked, routeId))
+    }
+
+    override fun riderTimetable(
+        feedCode: String,
+        stopIds: List<String>,
+        day: Int,
+    ): ResponseEntity<RiderDayTimetable> {
+        val feed = gate.open(feedCode)
+        val asked = ids("stopIds", stopIds, MAX_STOPS)
+        require(day in 0..MAX_DAY) { "day must be between 0 and $MAX_DAY" }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(timetables.timetable(feed, asked, day))
     }
 
     override fun riderVehicles(
@@ -100,5 +114,6 @@ class RiderRestController(
     private companion object {
         const val MAX_STOPS = 30
         const val MAX_ROUTES = 20
+        const val MAX_DAY = 6
     }
 }

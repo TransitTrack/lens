@@ -25,6 +25,7 @@ class DepartureService(
     fun departures(
         feed: RiderFeed,
         stopIds: List<String>,
+        routeId: String? = null,
     ): RiderDepartures {
         val asked = stopIds.distinct()
         val calls = timetable.calls(feed.revisionId, asked)
@@ -33,11 +34,12 @@ class DepartureService(
         val today = now.atZone(zone).toLocalDate()
         // Yesterday's service still runs after midnight, and tomorrow's is within a day.
         val active = listOf(today.minusDays(1), today, today.plusDays(1)).associateWith { services.activeServiceIds(feed.revisionId, it) }
+        val wanted = calls.values.flatten().filter { routeId == null || it.routeId == routeId }
         val state = live.of(feed.code, feed.revisionId)
         return RiderDepartures(
             serverTime = now.toString(),
             departures =
-                mergeDepartures(calls.values.flatten(), state.snapshot, active, zone, now, state.margins).map {
+                mergeDepartures(wanted, state.snapshot, active, zone, now, state.margins).map {
                     RiderDeparture(
                         stopId = it.call.stopId,
                         routeId = it.call.routeId,
