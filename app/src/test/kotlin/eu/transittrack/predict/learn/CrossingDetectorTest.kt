@@ -46,6 +46,13 @@ class CrossingDetectorTest {
     }
 
     @Test
+    fun `moving up along the terminus is not a departure`() {
+        // Pulling forward to the stand to wait there: the vehicle leaves only when it drives off.
+        assertThat(passes(5.0, 24.0, 60)).isEmpty()
+        assertThat(passes(24.0, 400.0, 60)).containsExactly(StopPass(0, t0.plusSeconds(30)))
+    }
+
+    @Test
     fun `already past the first stop's radius does not record a departure`() {
         assertThat(passes(100.0, 400.0, 60)).isEmpty()
     }

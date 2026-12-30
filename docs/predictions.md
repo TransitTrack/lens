@@ -142,7 +142,8 @@ before any prediction is (re)generated:
   vehicle's along-trip distance moves from before it to at/after it; the pass
   time is interpolated linearly by distance between the two reports. The
   first stop (stop path 0, zero-length) is "passed" when the vehicle **leaves**
-  it, i.e. moves beyond `FIRST_STOP_RADIUS_M` (30 m) of the trip start; its
+  it, i.e. moves beyond `FIRST_STOP_RADIUS_M` (50 m) of the trip start: vehicles
+  pull forward along a terminus while they wait, and that isn't leaving. Its
   pass time is the midpoint of the interval. The last stop counts as reached
   `LAST_STOP_RADIUS_M` (30 m) before the end of the trip (no closer than
   halfway along its stop path), since a vehicle laying over at the terminus
@@ -259,6 +260,9 @@ stop_path_index, algorithm)`, upserted in place (native
   transfer duration to support a forecast across it. Stop paths before the vehicle was first observed on the trip never
   get a row — there's nothing to predict (already past) and nothing to
   backfill as actual (the vehicle wasn't tracked yet).
+  A vehicle within `FIRST_STOP_RADIUS_M` (50 m) of its trip's start still counts
+  as waiting at the first stop, which holds its predictions until the scheduled
+  departure.
 - **The same row later gets `actual_arrival_ts`/`actual_departure_ts` filled
   in** by stop-pass detection (§3) once the vehicle passes that stop —
   `predicted_*`/`algorithm` are left untouched, so the row keeps both "what we

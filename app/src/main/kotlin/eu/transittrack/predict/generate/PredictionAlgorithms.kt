@@ -21,9 +21,9 @@ import eu.transittrack.predict.learn.stopReachedAtM
  * index 0. Stops early once the block runs out of trips or requires an unmodelled deadhead.
  *
  * The first horizon stop carries the share of its stop path still ahead of [distanceAlongTripM].
- * A vehicle still standing at its trip's first stop (within [FIRST_STOP_RADIUS_M] of the start)
- * gets that first stop in its horizon, so strategies can hold it until its scheduled departure; one
- * that already reached its trip's last stop (see [stopReachedAtM]) no longer has it in its horizon.
+ * A vehicle still waiting at its trip's start (within [FIRST_STOP_RADIUS_M] of it) gets the
+ * first stop in its horizon, so strategies can hold it until its scheduled departure; one that
+ * already reached its trip's last stop (see [stopReachedAtM]) no longer has it in its horizon.
  */
 fun buildHorizon(
     currentTripRowId: Long,

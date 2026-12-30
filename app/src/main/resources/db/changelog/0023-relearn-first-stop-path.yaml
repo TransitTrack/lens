@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0023-relearn-first-stop-path
+      author: transittrack
+      comment: >
+        Leaving a trip's first stop used to be recorded as soon as a vehicle moved 10 m, so one that
+        pulled forward along the terminus to wait there put its wait into the learned travel time to
+        the next stop. Those values can't be told apart from good ones and would keep making
+        predictions late until they decayed, so stop path 1 is learned again, starting from the
+        schedule. Every other stop path keeps what it learned.
+      changes:
+        - delete: { tableName: travel_time_observation, where: stop_path_index = 1 }
+        - delete: { tableName: kalman_travel_time_state, where: stop_path_index = 1 }
