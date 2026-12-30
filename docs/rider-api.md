@@ -12,7 +12,8 @@ feed for dispatchers doesn't publish it.
 | `/network` | Agency, time zone, lines, stops with their platforms | `ETag`, revalidate |
 | `/geometry` | Shapes of the lines and stops in `/network`, gzipped GeoJSON | `ETag`, revalidate |
 | `/routes/{routeId}` | Variants of a line with their stops | `ETag` |
-| `/departures?stopIds=a,b` | Next departures of 1–30 platforms | `no-store` |
+| `/departures?stopIds=a,b` | Next departures of 1–30 platforms, with `&routeId=` those of one line | `no-store` |
+| `/timetable?stopIds=a,b&day=0` | All departures of a day by line and destination: 0 is today, up to 6 days ahead | `no-store` |
 | `/vehicles`, `/vehicles?routeIds=a,b` | Vehicles in service on all lines, or on 1–20 given ones | `no-store` |
 
 All vehicles of STPT at 15:08 on a working day: 134, in 28 kB, or 6 kB compressed.
@@ -41,6 +42,9 @@ algorithm), using the services of yesterday, today and tomorrow:
 - The list covers 90 minutes. A line with nothing in that time gets its next departure within 24 hours.
 - A trip defined by frequency has no clock time, so it is listed only while live.
 - Without live data, riders get the timetable.
+
+`/timetable` has the printed times only, from midnight to midnight in the agency's time zone, without live data and
+without trips defined by frequency.
 
 `live` tells the two kinds apart. Count down from `serverTime`, not from the phone's clock.
 
