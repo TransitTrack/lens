@@ -4,10 +4,13 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * A vehicle within this distance of its trip's start hasn't left the first stop yet: it's standing
- * at the terminus, even if its GPS projects a few metres onto the first real stop path.
+ * A vehicle within this distance of its trip's start hasn't left the first stop yet. Vehicles wait
+ * anywhere along a terminus, not just at its stop, and pull forward while they wait: almost all that
+ * report from within this distance before their scheduled departure are still waiting, while further
+ * out as many trips have already left. Counting a pull forward as leaving would put the wait into
+ * the learned travel time to the next stop.
  */
-const val FIRST_STOP_RADIUS_M = 10.0
+const val FIRST_STOP_RADIUS_M = 50.0
 
 /**
  * A vehicle within this distance of its trip's end has reached the last stop: shapes often run on a

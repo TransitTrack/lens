@@ -21,3 +21,4 @@ databaseChangeLog:
   - include: { file: db/changelog/0020-prediction-correctness.yaml }
   - include: { file: db/changelog/0021-trip-pattern-geometry.yaml }
   - include: { file: db/changelog/0022-shape-geometry.yaml }
+  - include: { file: db/changelog/0023-relearn-first-stop-path.yaml }

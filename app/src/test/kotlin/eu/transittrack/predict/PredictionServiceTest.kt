@@ -260,6 +260,32 @@ class PredictionServiceTest(
     }
 
     @Test
+    fun `waiting further along the terminus is not learned as travel time to stop 1`() {
+        val (trip, geom) = t1Geom()
+        val cum = geom.stopPathCumM
+
+        val positions =
+            listOf(
+                0.0 to ts(7, 50),
+                24.0 to ts(7, 51), // pulls forward, then waits for its 08:00 departure
+                24.0 to ts(8, 0),
+                (cum[1] + cum[2]) / 2 to ts(8, 1),
+                (cum[1] + cum[2]) * 0.75 to ts(8, 2),
+                cum[2] + 5.0 to ts(8, 3),
+            )
+        for ((alongM, at) in positions) {
+            insertReport("bus-5", geom.line.pointAt(alongM), at)
+            processor.processBatch()
+            predictionProcessor.processBatch()
+        }
+
+        val passes = crossings.findAll().filter { it.vehicleId == "bus-5" && it.tripRowId == trip.id }.associateBy { it.stopPathIndex }
+        assertThat(passes.getValue(0).observedAt).isEqualTo(ts(8, 0).plusSeconds(30))
+        // Driven in under three minutes, not the twelve since it pulled forward.
+        assertThat(passes.getValue(1).observedTravelTimeSec!! < 180.0).isTrue()
+    }
+
+    @Test
     fun `two stops passed between the same two reports record both passes but learn nothing`() {
         val (trip, geom) = t1Geom()
         val cum = geom.stopPathCumM
