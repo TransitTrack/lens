@@ -8,13 +8,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-# The Docs pages render the repo-root docs/*.md (content.config.ts reads ../docs), and some
-# utils are shared with the rider app (../web-shared). Both sit outside this build context —
-# pass them in as named contexts:
-#   docker build --build-context transittrack-docs=docs \
-#     --build-context transittrack-shared=web-shared -t lens-web:local web/
+# The Docs pages render the repo-root docs/*.md (content.config.ts reads ../docs),
+# which sit outside this build context — pass them in as a named context:
+#   docker build --build-context transittrack-docs=docs -t lens-web:local web/
 COPY --from=transittrack-docs . /docs
-COPY --from=transittrack-shared . /web-shared
 RUN pnpm run generate
 
 FROM nginx:alpine AS runtime

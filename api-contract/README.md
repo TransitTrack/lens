@@ -4,8 +4,9 @@
 interfaces and the browser client are generated from it; the server implements every operation.
 
 `rider-openapi.yaml` is a second, separate contract: the public, read-only API of the rider app (server base
-`/rider/v1`). Installed apps are updated late, so within `v1` its fields may only be added. The rest of this page
-is about `openapi.yaml`.
+`/rider/v1`). Installed apps are updated late, so within `v1` its fields may only be added.
+The app is in the [lens-rider](https://github.com/TransitTrack/lens-rider) repository, which has a copy of this
+file: refresh it there after a change. The rest of this page is about `openapi.yaml`.
 
 ## Resources are flat
 

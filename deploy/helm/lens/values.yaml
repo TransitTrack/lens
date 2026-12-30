@@ -43,8 +43,8 @@ rider:
   # Addresses of the ingress. Its X-Forwarded-For tells riders apart; without this they all
   # share one limit of 100 requests/s.
   trustedProxyCidr: 127.0.0.1/32
-  # - agency: stpt            # a folder in rider/agencies
-  #   image: ghcr.io/<owner>/<repo>-rider-stpt:<tag>
+  # - agency: stpt            # a folder in agencies/ of the lens-rider repository
+  #   image: ghcr.io/<owner>/lens-rider-stpt:<tag>
   #   replicaCount: 2
   sites: []
 

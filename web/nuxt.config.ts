@@ -102,8 +102,6 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
   devtools: { enabled: true },
   vite: {
-    // Functions shared with the rider app live next to this folder.
-    server: { fs: { allow: ['..'] } },
     optimizeDeps: {
       exclude: ['maplibre-gl'],
       include: [

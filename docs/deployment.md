@@ -226,7 +226,7 @@ its own image and is **off by default** in the Helm chart —
 `frontend.enabled: false`.
 
 ```bash
-docker build --build-context transittrack-docs=docs --build-context transittrack-shared=web-shared -t lens-web:local web/
+docker build --build-context transittrack-docs=docs -t lens-web:local web/
 ```
 
 The `transittrack-docs` build context bakes this `docs/` directory into the
@@ -271,11 +271,11 @@ running outside the cluster, or in a different namespace/release).
 
 ## 8. Rider sites (optional)
 
-The passengers' websites, one image per agency (`rider/`, see [rider-app.md](rider-app.md)). Each is also **the only
+The passengers' websites, one image per agency, built from the [lens-rider](https://github.com/TransitTrack/lens-rider) repository. Each is also **the only
 public way to the rider API**: put these on the internet, not the backend or the dashboard.
 
 ```bash
-docker build --build-arg AGENCY=stpt --build-context transittrack-shared=web-shared -t lens-rider-stpt:local rider/
+docker build --build-arg AGENCY=stpt -t lens-rider-stpt:local .   # in lens-rider
 docker run -p 8082:80 -e BACKEND_URL=http://your-backend:8080 lens-rider-stpt:local
 ```
 
@@ -295,7 +295,7 @@ rider:
   trustedProxyCidr: 10.0.0.0/8
   sites:
     - agency: stpt
-      image: ghcr.io/<owner>/<repo>-rider-stpt:1.2.3
+      image: ghcr.io/<owner>/lens-rider-stpt:1.2.3
       replicaCount: 2
 ```
 

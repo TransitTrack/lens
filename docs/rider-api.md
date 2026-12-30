@@ -76,4 +76,4 @@ Only `/rider/`. `/api/`, `/graphql`, `/graphiql`, `/gtfs-rt/` and `/actuator/` a
 must not be reachable from the rider host. The API allows any origin to read (`GET`, no credentials) and has no rate
 limit of its own: the public host adds one.
 
-That host is the image in `rider/`, one per agency: see [deployment](deployment.md#8-rider-sites-optional).
+That host is an image of [lens-rider](https://github.com/TransitTrack/lens-rider), one per agency: see [deployment](deployment.md#8-rider-sites-optional).
