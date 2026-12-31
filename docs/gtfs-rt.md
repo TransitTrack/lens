@@ -172,6 +172,5 @@ Their static GTFS must be the **same zip** as `transittrack.feed.feeds[].url`;
 otherwise the `trip_id` / `stop_id` values won't match and the real-time data
 is dropped or mis-attached. Consumers typically poll every 15–30 s.
 
-Use the API host, not the web frontend's: its nginx (`web/nginx.conf.template`)
-does not proxy `/gtfs-rt/`, so its SPA fallback would answer `200` with
-`index.html`.
+The dashboard's host works too: its nginx (`nginx.conf.template` in
+[lens-web](https://github.com/TransitTrack/lens-web)) passes `/gtfs-rt/` on to the backend.

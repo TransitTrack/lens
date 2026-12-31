@@ -14,18 +14,8 @@
       "request": "launch",
       "name": "Web: Launch Nuxt in Chrome",
       "url": "http://localhost:3000",
-      "webRoot": "${workspaceFolder}/web",
+      "webRoot": "${workspaceFolder}/../lens-web",
       "preLaunchTask": "web: dev"
-    },
-    {
-      "type": "node",
-      "request": "launch",
-      "name": "Web: Debug Vitest current file",
-      "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["exec", "vitest", "run", "${relativeFile}"],
-      "cwd": "${workspaceFolder}/web",
-      "console": "integratedTerminal",
-      "smartStep": true
     }
   ],
   "compounds": [

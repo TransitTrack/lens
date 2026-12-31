@@ -6,7 +6,8 @@ interfaces and the browser client are generated from it; the server implements e
 `rider-openapi.yaml` is a second, separate contract: the public, read-only API of the rider app (server base
 `/rider/v1`). Installed apps are updated late, so within `v1` its fields may only be added.
 The app is in the [lens-rider](https://github.com/TransitTrack/lens-rider) repository, which has a copy of this
-file: refresh it there after a change. The rest of this page is about `openapi.yaml`.
+file, and the dispatchers' dashboard, [lens-web](https://github.com/TransitTrack/lens-web), has one of `openapi.yaml`: refresh them there after a
+change. The rest of this page is about `openapi.yaml`.
 
 ## Resources are flat
 
@@ -61,7 +62,6 @@ application; do not edit or commit it.
 ```sh
 ./gradlew :app:openApiValidate :app:openApiGenerate
 ./gradlew :app:compileKotlin
-./gradlew :app:generateRestClient   # TypeScript fetch client into web/generated/rest
 ```
 
 Controllers map domain rows straight to the generated models (`RestEntityMapper`). Some services

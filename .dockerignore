@@ -7,7 +7,6 @@
 .codex
 .superpowers
 build
-web
 docs
 docker
 *.md

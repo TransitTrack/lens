@@ -76,7 +76,7 @@
       "label": "web: dev",
       "type": "shell",
       "command": "pnpm dev",
-      "options": { "cwd": "${workspaceFolder}/web" },
+      "options": { "cwd": "${workspaceFolder}/../lens-web" },
       "isBackground": true,
       "problemMatcher": {
         "pattern": { "regexp": "^$" },
@@ -87,38 +87,6 @@
         }
       },
       "presentation": { "reveal": "always", "panel": "dedicated" }
-    },
-    {
-      "label": "web: lint",
-      "type": "shell",
-      "command": "pnpm lint",
-      "options": { "cwd": "${workspaceFolder}/web" },
-      "group": "test",
-      "problemMatcher": ["$eslint-stylish"]
-    },
-    {
-      "label": "web: typecheck",
-      "type": "shell",
-      "command": "pnpm typecheck",
-      "options": { "cwd": "${workspaceFolder}/web" },
-      "group": "test",
-      "problemMatcher": []
-    },
-    {
-      "label": "web: test",
-      "type": "shell",
-      "command": "pnpm test",
-      "options": { "cwd": "${workspaceFolder}/web" },
-      "group": { "kind": "test", "isDefault": true },
-      "problemMatcher": []
-    },
-    {
-      "label": "web: codegen",
-      "type": "shell",
-      "command": "pnpm codegen",
-      "options": { "cwd": "${workspaceFolder}/web" },
-      "group": "build",
-      "problemMatcher": []
     },
     {
       "label": "dev: full stack (infra + backend + web)",

@@ -1,8 +1,8 @@
 name: Vulnerability scan
 
 # Container image scanning happens in build-publish.yml, right after each image is built - that
-# avoids building images twice just to scan them. This workflow covers the dependency trees
-# (Gradle-resolved JVM libraries and the pnpm-managed frontend) plus a weekly rescan so newly
+# avoids building images twice just to scan them. This workflow covers the dependency tree
+# (Gradle-resolved JVM libraries) plus a weekly rescan so newly
 # disclosed CVEs against unchanged dependencies still surface.
 on:
   push:
@@ -87,60 +87,4 @@ jobs:
         with:
           name: trivy-backend-sarif
           path: trivy-backend.sarif
-          retention-days: 14
-
-  frontend-dependencies:
-    name: Frontend dependencies (Trivy)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      # pnpm-lock.yaml is parsed directly - no install needed.
-      - name: Trivy scan (frontend deps)
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: web
-          format: sarif
-          output: trivy-frontend.sarif
-          severity: CRITICAL,HIGH,MEDIUM
-          exit-code: "0"
-
-      - name: Upload SARIF
-        if: always()
-        continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
-        with:
-          sarif_file: trivy-frontend.sarif
-          category: trivy-frontend-dependencies
-
-      - name: Summary
-        if: always()
-        run: |
-          python3 - <<'PYEOF'
-          import json, os
-          try:
-              with open("trivy-frontend.sarif") as f:
-                  data = json.load(f)
-          except FileNotFoundError:
-              raise SystemExit(0)
-          counts = {}
-          for run in data.get("runs", []):
-              for result in run.get("results", []):
-                  level = result.get("level", "unknown")
-                  counts[level] = counts.get(level, 0) + 1
-          total = sum(counts.values())
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
-              fh.write(f"### Frontend dependency scan: {total} finding(s)\n")
-              for level, n in sorted(counts.items()):
-                  fh.write(f"- {level}: {n}\n")
-              if total:
-                  fh.write("\nSee the Security tab (if code scanning is enabled) or the uploaded SARIF artifact for details.\n")
-          PYEOF
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: trivy-frontend-sarif
-          path: trivy-frontend.sarif
           retention-days: 14

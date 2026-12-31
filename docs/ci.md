@@ -5,11 +5,11 @@ re-run, and be reasoned about) independently.
 
 | Workflow | File | Triggers | What it does |
 | --- | --- | --- | --- |
-| Lint | `lint.yml` | push to `main`, PR, manual | `spotlessCheck` (ktlint) on the backend; `eslint` and `pnpm i18n:check --strict` (locale files in sync, no unused/undefined keys) on the frontend |
+| Lint | `lint.yml` | push to `main`, PR, manual | `spotlessCheck` (ktlint) |
 | Tests | `test.yml` | push to `main`, PR, manual | `./gradlew test` (JUnit, Testcontainers Postgres), reported via [dorny/test-reporter](https://github.com/dorny/test-reporter) |
-| Vulnerability scan | `security.yml` | push to `main`, PR, weekly, manual | Trivy scan of the backend's resolved JVM dependencies and the `pnpm-lock.yaml` of the frontend, SARIF uploaded to the Security tab |
+| Vulnerability scan | `security.yml` | push to `main`, PR, weekly, manual | Trivy scan of the resolved JVM dependencies, SARIF uploaded to the Security tab |
 | Benchmark | `benchmark.yml` | push to `main`, PR, manual | `smokeBenchmark` fail-fast, then the full `benchmark` suite; an action-only normalized JMH copy is reported via [kitlangton/jmh-benchmark-action](https://github.com/kitlangton/jmh-benchmark-action) — see [docs/benchmarks.md](benchmarks.md) |
-| Build & publish | `build-publish.yml` | push to `main`, `v*` tags, PR (build+scan only), manual | Builds + Trivy-scans the backend and frontend Docker images, and packages the Helm chart on every run; **pushes** to GHCR only on a push to `main` or a `v*` tag |
+| Build & publish | `build-publish.yml` | push to `main`, `v*` tags, PR (build+scan only), manual | Builds + Trivy-scans the backend Docker image, and packages the Helm chart on every run; **pushes** to GHCR only on a push to `main` or a `v*` tag |
 
 ## Where things land
 
@@ -17,7 +17,7 @@ Everything publishes to GitHub Container Registry (`ghcr.io`) under this reposit
 built-in `GITHUB_TOKEN` — no registry secrets to create:
 
 - Backend image: `ghcr.io/<owner>/<repo>:<tag>`
-- Frontend image: `ghcr.io/<owner>/<repo>-web:<tag>`
+- Dashboard: `ghcr.io/<owner>/lens-web:<tag>`, from the [lens-web](https://github.com/TransitTrack/lens-web) repository
 - Rider sites: `ghcr.io/<owner>/lens-rider-<agency>:<tag>`, from the [lens-rider](https://github.com/TransitTrack/lens-rider) repository
 - Helm chart (OCI): `oci://ghcr.io/<owner>/charts/transittrack:<version>`
 
@@ -31,13 +31,13 @@ version" step in `build-publish.yml`.
 
 ## Reports
 
-- **Tests** — `dorny/test-reporter` turns the JUnit XML from both the backend and frontend into a
+- **Tests** — `dorny/test-reporter` turns the JUnit XML into a
   check run with per-suite/per-test detail, directly on the commit/PR - no need to open logs. The
   raw HTML report + XML is also uploaded as the `backend-test-report` artifact.
 - **Vulnerabilities** — each Trivy step writes a finding-count summary to the run's **Summary**
   tab and uploads SARIF to the repo's **Security** tab (if code scanning is available); the raw
-  SARIF is also kept as a `trivy-*-sarif` artifact — one per scan target: backend/frontend
-  dependencies (`security.yml`) and backend/frontend images (`build-publish.yml`).
+  SARIF is also kept as a `trivy-*-sarif` artifact — one per scan target: the
+  dependencies (`security.yml`) and the image (`build-publish.yml`).
 - **Benchmarks** — `kitlangton/jmh-benchmark-action` comments a before/after comparison directly
   on the PR (or updates the `main` baseline on a push); the raw JSON plus the `benchmarkReport`
   HTML page are also uploaded as the `benchmark-reports` artifact, kept 90 days.

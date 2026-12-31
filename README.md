@@ -42,7 +42,7 @@ flowchart TD
   tracks prediction accuracy against what actually happened.
   → [docs/predictions.md](docs/predictions.md)
 - **Serves all of the above over Spring GraphQL** (GraphiQL at
-  `/graphiql`), and ships a **Nuxt/Vue live dashboard** (`web/`) for watching
+  `/graphiql`), and has a **Nuxt/Vue live dashboard** ([lens-web](https://github.com/TransitTrack/lens-web)) for watching
   matched vehicles and predictions in real time.
 
 ## Quickstart (local dev)
@@ -65,7 +65,7 @@ GraphiQL: `http://localhost:8080/graphiql`. The shipped `application.yaml`
 comes with two example feeds already configured
 (`transittrack.feed.feeds`) so there's something to look at immediately.
 
-For the dashboard: see [web/README.md](web/README.md). For the passengers' app: the [lens-rider](https://github.com/TransitTrack/lens-rider) repository.
+For the dashboard: the [lens-web](https://github.com/TransitTrack/lens-web) repository. For the passengers' app: the [lens-rider](https://github.com/TransitTrack/lens-rider) repository.
 
 ## Running tests
 
@@ -119,5 +119,5 @@ metrics up in a cluster instead.
 | [docs/configuration.md](docs/configuration.md) | Full `transittrack.*` property reference |
 | [docs/benchmarks.md](docs/benchmarks.md) | Ingest/match/predict load benchmarks (kotlinx-benchmark) |
 | [docs/ci.md](docs/ci.md) | GitHub Actions: lint, tests, vulnerability scans, benchmarks, image/chart publishing |
-| [web/README.md](web/README.md) | The Nuxt/Vue vehicle dashboard |
+| [lens-web](https://github.com/TransitTrack/lens-web) | The dispatchers' dashboard (Nuxt/Vue) |
 | [lens-rider](https://github.com/TransitTrack/lens-rider) | The passengers' app for iPhone, Android and the web |
