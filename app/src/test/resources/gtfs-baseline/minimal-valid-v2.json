@@ -12,7 +12,7 @@
     "revisionId" : "1"
   } ],
   "gtfs_calendar" : [ {
-    "endDate" : "2026-12-31",
+    "endDate" : "2099-12-31",
     "friday" : "true",
     "monday" : "true",
     "revisionId" : "1",
