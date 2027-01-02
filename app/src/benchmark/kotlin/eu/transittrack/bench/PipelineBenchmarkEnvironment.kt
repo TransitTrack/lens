@@ -15,7 +15,6 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.javatime.CurrentTimestampWithTimeZone
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 import org.jetbrains.exposed.v1.jdbc.Database
-import org.jetbrains.exposed.v1.jdbc.deleteAll
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.springframework.beans.factory.config.BeanDefinitionCustomizer
@@ -38,13 +37,11 @@ import eu.transittrack.avl.match.AvlMatchProcessor
 import eu.transittrack.avl.model.AvlFeed
 import eu.transittrack.avl.model.AvlFeedRepository
 import eu.transittrack.avl.model.AvlFeedSourceKind
-import eu.transittrack.avl.model.AvlFeedTable
 import eu.transittrack.avl.model.AvlReportRow
 import eu.transittrack.avl.model.MatchStatus
 import eu.transittrack.gtfs.download.FeedDownloader
 import eu.transittrack.gtfs.feed.FeedInput
 import eu.transittrack.gtfs.feed.GtfsFeedService
-import eu.transittrack.gtfs.feed.GtfsFeedTable
 import eu.transittrack.gtfs.ingest.IngestionService
 import eu.transittrack.predict.PredictionProcessor
 
@@ -112,27 +109,33 @@ class PipelineBenchmarkEnvironment {
         trips = fixture.trips
         val stubSource = StubAvlFeedSource()
 
+        // Passed as command-line arguments because they must win over application.yaml. `properties(...)` only sets
+        // defaults: the datasource URL there was ignored, and benchmarks ran against the developer's own database.
+        val overrides =
+            mapOf(
+                "spring.datasource.url" to container.jdbcUrl,
+                "spring.datasource.username" to container.username,
+                "spring.datasource.password" to container.password,
+                "spring.datasource.hikari.maximum-pool-size" to "8",
+                "transittrack.avl.enabled" to "true",
+                "transittrack.predict.enabled" to "true",
+                "transittrack.feed.feeds" to "",
+                "transittrack.gtfs.polling.enabled" to "false",
+                "transittrack.avl.match.match-interval-ms" to "3600000",
+                "transittrack.predict.run.interval-ms" to "3600000",
+                "transittrack.observability.gauge-refresh-ms" to "3600000",
+                "logging.level.root" to "warn",
+                "logging.level.eu.transittrack" to "warn",
+            )
+
         ctx =
             SpringApplicationBuilder(Application::class.java)
                 .web(WebApplicationType.NONE)
-                .properties(
-                    mapOf(
-                        "spring.datasource.url" to container.jdbcUrl,
-                        "spring.datasource.username" to container.username,
-                        "spring.datasource.password" to container.password,
-                        "spring.datasource.hikari.maximum-pool-size" to "8",
-                        "transittrack.avl.enabled" to "true",
-                        "transittrack.predict.enabled" to "true",
-                        "transittrack.feed.feeds" to "",
-                        "transittrack.gtfs.polling.enabled" to "false",
-                        "transittrack.avl.match.match-interval-ms" to "3600000",
-                        "transittrack.predict.run.interval-ms" to "3600000",
-                        "transittrack.observability.gauge-refresh-ms" to "3600000",
-                        "logging.level.root" to "warn",
-                        "logging.level.eu.transittrack" to "warn",
-                    ),
-                ).initializers(
+                .initializers(
                     ApplicationContextInitializer<ConfigurableApplicationContext> { context ->
+                        // Before any bean exists, so before Liquibase or the truncates below can touch a real database.
+                        val url = context.environment.getProperty("spring.datasource.url")
+                        check(url == container.jdbcUrl) { "Benchmarks must use their own container, not $url" }
                         val gac = context as GenericApplicationContext
                         gac.registerBean(
                             "benchmarkFeedDownloader",
@@ -147,27 +150,9 @@ class PipelineBenchmarkEnvironment {
                             BeanDefinitionCustomizer { it.isPrimary = true },
                         )
                     },
-                ).run()
+                ).run(*overrides.map { (key, value) -> "--$key=$value" }.toTypedArray())
         avlFeedSource = stubSource
         db = bean(Database::class.java)
-
-        // `transittrack.feed.feeds` is a YAML-bound List<FeedDef>; Spring's relaxed binder doesn't
-        // let a single scalar property override an indexed list from a lower-priority source, so
-        // `"transittrack.feed.feeds" to ""` above does NOT stop GtfsFeedConfigSynchronizer from
-        // seeding the real poznan/stpt/otl/wroclaw feeds from src/main/resources/application.yaml
-        // at startup. Delete whatever it (and AvlFeedConfigSynchronizer) seeded before creating our
-        // own feed - also makes `start()` safe if JMH ever invokes Level.Trial setup more than once
-        // for the same state instance, which it has been observed to do.
-        //
-        // GtfsFeedConfigSynchronizer kicks off each config feed's ingest on its own background
-        // thread (`gtfs-ingest-N`) before returning control here, so deleting out from under it
-        // races that thread - expect (harmless) "No value present" stack traces logged from
-        // IngestionService/RevisionService on startup; they're isolated to that background thread
-        // and don't affect this environment's own feed or any `@Benchmark`-measured call.
-        transaction(db) {
-            AvlFeedTable.deleteAll()
-            GtfsFeedTable.deleteAll()
-        }
 
         bean(GtfsFeedService::class.java).register(FeedInput("bench-gtfs", "Bench", null, "bench://fixed", null))
         bean(IngestionService::class.java).ingestBlocking("bench-gtfs")

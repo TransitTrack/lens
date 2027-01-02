@@ -39,7 +39,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Smoke check (fail fast before the full suite)
-        run: ./gradlew smokeBenchmark --no-daemon
+        run: |
+          ./gradlew smokeBenchmark --no-daemon
+          # JMH reports a benchmark that crashed by leaving it out, and Gradle still succeeds.
+          jq -e 'length > 0' app/build/reports/benchmarks/smoke/*/benchmark.json > /dev/null \
+            || { echo "::error::The smoke benchmark produced no results, see the log above"; exit 1; }
 
       - name: Run full benchmark suite
         run: ./gradlew benchmark --no-daemon

@@ -143,7 +143,8 @@ jobs:
       # No setup-gradle and no build cache: a compile task restored from cache gives CodeQL nothing to read.
       - name: Compile
         if: matrix.language == 'java-kotlin'
-        run: ./gradlew :app:classes --no-daemon --no-build-cache
+        # CodeQL's extractor runs inside the Kotlin compiler, which runs out of memory with the default heap.
+        run: ./gradlew :app:classes --no-daemon --no-build-cache -Pkotlin.daemon.jvmargs=-Xmx6g
 
       - uses: github/codeql-action/analyze@v4
         with:
