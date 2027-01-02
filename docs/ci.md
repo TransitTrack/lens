@@ -7,7 +7,7 @@ re-run, and be reasoned about) independently.
 | --- | --- | --- | --- |
 | Lint | `lint.yml` | push to `main`, PR, manual | `spotlessCheck` (ktlint) |
 | Tests | `test.yml` | push to `main`, PR, manual | `./gradlew test` (JUnit, Testcontainers Postgres), reported via [dorny/test-reporter](https://github.com/dorny/test-reporter) |
-| Vulnerability scan | `security.yml` | push to `main`, PR, weekly, manual | Trivy scan of the resolved JVM dependencies, SARIF uploaded to the Security tab |
+| Vulnerability scan | `security.yml` | push to `main`, PR, weekly, manual | Trivy scan of the JVM dependencies packaged in the jar and CodeQL over our Kotlin code and the workflows, both reported in the Security tab; on `main`, also submits the resolved Gradle dependency graph for Dependabot alerts |
 | Benchmark | `benchmark.yml` | push to `main`, PR, manual | `smokeBenchmark` fail-fast, then the full `benchmark` suite; an action-only normalized JMH copy is reported via [kitlangton/jmh-benchmark-action](https://github.com/kitlangton/jmh-benchmark-action) — see [docs/benchmarks.md](benchmarks.md) |
 | Build & publish | `build-publish.yml` | push to `main`, `v*` tags, PR (build+scan only), manual | Builds + Trivy-scans the backend Docker image, and packages the Helm chart on every run; **pushes** to GHCR only on a push to `main` or a `v*` tag |
 
@@ -43,6 +43,16 @@ version" step in `build-publish.yml`.
   HTML page are also uploaded as the `benchmark-reports` artifact, kept 90 days.
 - **Helm** — the packaged `.tgz` is uploaded as the `helm-chart` artifact on every run, including
   PRs (`build-publish.yml`).
+
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens update PRs every Monday for the GitHub Actions, the `Dockerfile`,
+`compose.yaml` and the Gradle wrapper. Java and Postgres image majors are ignored, because both need manual work.
+
+Gradle libraries and plugins are updated by hand: their versions live in `gradle.properties`, which Dependabot
+doesn't resolve, so it opens no PRs for them. Dependabot alerts still cover them, including transitive and
+BOM-managed libraries, from the graph `security.yml` submits on each push to `main`. To fix an alert, raise the
+version in `gradle.properties`; for a BOM-managed library that usually means a newer Spring Boot.
 
 ## Vulnerability scan policy
 

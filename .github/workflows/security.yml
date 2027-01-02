@@ -2,7 +2,7 @@ name: Vulnerability scan
 
 # Container image scanning happens in build-publish.yml, right after each image is built - that
 # avoids building images twice just to scan them. This workflow covers the dependency tree
-# (Gradle-resolved JVM libraries) plus a weekly rescan so newly
+# (Gradle-resolved JVM libraries) and our own code (CodeQL), plus a weekly rescan so newly
 # disclosed CVEs against unchanged dependencies still surface.
 on:
   push:
@@ -43,7 +43,8 @@ jobs:
       - name: Trivy scan (backend jar)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          scan-type: fs
+          # Not `fs`: that only reads lockfiles, so it skips the jar and always reports zero findings.
+          scan-type: rootfs
           scan-ref: app/build/libs
           format: sarif
           output: trivy-backend.sarif
@@ -53,7 +54,7 @@ jobs:
       - name: Upload SARIF
         if: always()
         continue-on-error: true # code scanning may not be enabled on this repo (e.g. private w/o GHAS)
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-backend.sarif
           category: trivy-backend-dependencies
@@ -88,3 +89,62 @@ jobs:
           name: trivy-backend-sarif
           path: trivy-backend.sarif
           retention-days: 14
+
+  # Dependabot can't resolve a Gradle build by itself: it only sees versions written in the build files,
+  # not transitive or BOM-managed ones (Tomcat, Jackson, the Postgres driver). Submitting the resolved graph
+  # is what gives those Dependabot alerts.
+  dependency-graph:
+    name: Dependency graph (Gradle)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the dependency submission API needs it
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/dependency-submission@v6
+        with:
+          cache-provider: basic
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual # Kotlin is only analyzed while it compiles
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        if: matrix.language == 'java-kotlin'
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # CodeQL supports Kotlin up to a given version, so a Kotlin update can fail here until CodeQL catches up.
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # No setup-gradle and no build cache: a compile task restored from cache gives CodeQL nothing to read.
+      - name: Compile
+        if: matrix.language == 'java-kotlin'
+        run: ./gradlew :app:classes --no-daemon --no-build-cache
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: codeql-${{ matrix.language }}

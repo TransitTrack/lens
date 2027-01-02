@@ -1,0 +1,61 @@
+# Version updates, weekly. Each PR runs the full CI including benchmarks, so related updates are grouped.
+version: 2
+updates:
+  # Only the Gradle wrapper: Dependabot can't resolve versions kept in gradle.properties, so it skips our
+  # libraries and plugins. Those are updated by hand; see docs/ci.md.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Bucharest
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Bucharest
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # Dockerfile
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Bucharest
+    commit-message:
+      prefix: "chore(docker)"
+    ignore:
+      # A new Java major has to move together with the Gradle toolchain and the workflows.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+
+  # compose.yaml (local development)
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Bucharest
+    commit-message:
+      prefix: "chore(docker)"
+    groups:
+      compose-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # A new Postgres major can't read the old data directory; that upgrade is done by hand.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
