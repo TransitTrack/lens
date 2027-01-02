@@ -25,14 +25,14 @@ jobs:
     name: Backend dependencies (Trivy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # Trivy reads a jar's bundled pom.properties (incl. nested jars under BOOT-INF/lib in a
       # Spring Boot fat jar) to resolve the real, locked dependency versions - far more reliable
@@ -83,7 +83,7 @@ jobs:
                   fh.write("\nSee the Security tab (if code scanning is enabled) or the uploaded SARIF artifact for details.\n")
           PYEOF
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: trivy-backend-sarif
@@ -100,9 +100,9 @@ jobs:
     permissions:
       contents: write # the dependency submission API needs it
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
@@ -126,9 +126,9 @@ jobs:
           - language: actions
             build-mode: none
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         if: matrix.language == 'java-kotlin'
         with:
           distribution: temurin
