@@ -28,13 +28,13 @@ jobs:
     name: Backend image
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Compute lowercase image name
         id: repo
         run: echo "name=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/metadata-action@v5
+      - uses: docker/metadata-action@v6
         id: meta
         with:
           images: ${{ env.REGISTRY }}/${{ steps.repo.outputs.name }}
@@ -44,12 +44,12 @@ jobs:
             type=semver,pattern={{version}}
             type=sha
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       # Always build+load locally first (so Trivy can scan it below regardless of whether this
       # run is allowed to push) - pushing, if this event is allowed to, is a separate step further
       # down so the image is never built twice.
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@v7
         with:
           context: .
           push: false
@@ -75,7 +75,7 @@ jobs:
           sarif_file: trivy-backend-image.sarif
           category: trivy-backend-image
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: trivy-backend-image-sarif
@@ -84,7 +84,7 @@ jobs:
 
       - name: Log in to ${{ env.REGISTRY }}
         if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -101,9 +101,9 @@ jobs:
     name: Helm chart
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
 
       - name: Lint
         run: helm lint deploy/helm/lens
@@ -134,7 +134,7 @@ jobs:
             --version "${{ steps.version.outputs.chart_version }}" \
             --destination dist
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: helm-chart
           path: dist/*.tgz

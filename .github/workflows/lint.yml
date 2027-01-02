@@ -15,14 +15,14 @@ jobs:
     name: ktlint (Spotless)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # Backend Kotlin/Kotlin-Gradle formatting - ktlint runs under Spotless (see build.gradle.kts).
       # Not gated with --no-daemon's usual -x test here: spotlessCheck doesn't touch tests at all.
