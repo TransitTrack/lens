@@ -51,3 +51,5 @@ node_modules
 
 # Database dumps
 *.dump
+
+graphify-out
