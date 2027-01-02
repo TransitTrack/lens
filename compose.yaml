@@ -10,7 +10,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/18/docker
   postgres-exporter:
-    image: prometheuscommunity/postgres-exporter:v0.20.1
+    image: prometheuscommunity/postgres-exporter:v0.21.1
     restart: always
     depends_on:
       - postgres
@@ -22,7 +22,7 @@ services:
     # ports:
     #   - "9187:9187"
   cadvisor:
-    image: ghcr.io/google/cadvisor:v0.60.6
+    image: ghcr.io/google/cadvisor:v0.62.0
     restart: unless-stopped
     privileged: true
     volumes:
